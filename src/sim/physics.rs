@@ -1,10 +1,12 @@
 //! Shared constants, boxes, and moving boxes against wall tiles.
 //! Units: pixels and pixels per second; one step is `DT` seconds.
 
-use super::level::{Level, Tile};
+use super::level::{Level, Tile, SCREEN_COLS};
 
 pub const TILE: f32 = 16.0;
 pub const DT: f32 = 1.0 / 60.0;
+/// Width of the visible part of a level, in pixels (one screen).
+pub const VIEW_W: f32 = SCREEN_COLS as f32 * TILE;
 
 pub const PLAYER_W: f32 = 12.0;
 pub const PLAYER_H: f32 = 14.0;

@@ -61,6 +61,9 @@ pub struct World {
     pub gates_open: bool,
     /// (col, row) of every gate cell.
     pub gate_cells: Vec<(usize, usize)>,
+    /// Left edge of the visible screen, in level pixels. Follows the players;
+    /// always 0 in a one-screen level.
+    pub camera_x: f32,
     /// Cleared at the start of every step.
     pub events: Vec<Event>,
 }
@@ -109,7 +112,7 @@ impl World {
             .flat_map(|r| (0..level.width).map(move |c| (c, r)))
             .filter(|&(c, r)| level.tile(c as i32, r as i32) == Tile::Gate)
             .collect();
-        World {
+        let mut world = World {
             level,
             players,
             frame: 0,
@@ -132,8 +135,11 @@ impl World {
             plates,
             gates_open: false,
             gate_cells,
+            camera_x: 0.0,
             events: Vec::new(),
-        }
+        };
+        world.update_camera();
+        world
     }
 
     pub fn elapsed_seconds(&self) -> f32 {
@@ -159,6 +165,18 @@ impl World {
         self.collect_fruit();
         self.update_gates();
         self.check_door();
+        self.update_camera();
+    }
+
+    /// Points the camera at the middle of the living players, kept inside the level.
+    fn update_camera(&mut self) {
+        let alive: Vec<f32> = self.players.iter().filter(|p| p.alive()).map(|p| p.body.center_x()).collect();
+        if alive.is_empty() {
+            return;
+        }
+        let mid = alive.iter().sum::<f32>() / alive.len() as f32;
+        let max = (self.level.width as f32 * TILE - VIEW_W).max(0.0);
+        self.camera_x = (mid - VIEW_W / 2.0).clamp(0.0, max);
     }
 
     /// Puff! The player respawns at their start after `RESPAWN_FRAMES`.
@@ -226,6 +244,8 @@ impl World {
             None => [0, 1],
         };
 
+        // Both alive: neither may walk off the screen (taken as it was at the start of this step).
+        let edge = solid.then_some((self.camera_x, self.camera_x + VIEW_W));
         let level = &self.level;
         let events = &mut self.events;
         for i in order {
@@ -245,12 +265,15 @@ impl World {
             let x0 = me.body.x;
             let dx = me.vx * DT;
             move_x(level, &mut me.body, dx);
+            keep_on_screen(&mut me.body, x0, edge);
             if solid && penetrates(&me.body, &other.body) {
                 me.body.x = if dx > 0.0 { other.body.x - me.body.w } else { other.body.right() };
             }
             let moved_x = me.body.x - x0;
             if riding == Some((1 - i, i)) && moved_x != 0.0 {
+                let rider_x0 = other.body.x;
                 move_x(level, &mut other.body, moved_x);
+                keep_on_screen(&mut other.body, rider_x0, edge);
             }
 
             // Vertical: walls, then land on the partner's head or push them up.
@@ -474,6 +497,15 @@ impl World {
         if closed {
             self.events.push(Event::GateClosed);
         }
+    }
+}
+
+/// Stops a body that moved from `x0` at the screen edges `(left, right)`.
+/// Only movement outward is stopped: a body already off the screen is never
+/// pulled in (that could put it inside a wall), it just cannot go further out.
+fn keep_on_screen(b: &mut Aabb, x0: f32, edge: Option<(f32, f32)>) {
+    if let Some((left, right)) = edge {
+        b.x = b.x.clamp(left.min(x0), (right - b.w).max(x0));
     }
 }
 
