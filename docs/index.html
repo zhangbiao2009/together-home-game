@@ -140,7 +140,11 @@ select{font:15px var(--sans);background:var(--ink);color:var(--text);border:2px 
 #lvTa[hidden],#lvPre[hidden]{display:none}
 #lvPre span{cursor:crosshair}
 #lvPre span.hi{background:var(--gold);color:var(--ink)!important}
-.ch-wall{color:#6E7F90}.ch-spike{color:#E6EBF0}.ch-key{color:var(--gold)}.ch-door{color:#C98A4B}.ch-fruit{color:var(--red)}.ch-mush{color:#FF7A6E}.ch-p1{color:var(--p1)}.ch-p2{color:var(--p2)}.ch-plate{color:#FF9C94}.ch-gate{color:#AEB8C2}.ch-empty{color:#34475A}.ch-name{color:var(--dim)}
+.ch-wall{color:#6E7F90}.ch-spike{color:#E6EBF0}.ch-key{color:var(--gold)}.ch-door{color:#C98A4B}.ch-fruit{color:var(--red)}.ch-mush{color:#FF7A6E}.ch-p1{color:var(--p1)}.ch-p2{color:var(--p2)}.ch-plate{color:#FF9C94}.ch-gate{color:#AEB8C2}.ch-flag{color:#E8C872}.ch-empty{color:#34475A}.ch-name{color:var(--dim)}
+#lvScroll{overflow-x:auto}
+.lvgrid.wide{grid-template-columns:minmax(0,1fr)}
+.lvgrid.wide #lvPre{overflow-x:auto}
+.lvgrid.wide #lvTa{width:100%;overflow:auto}
 .lvinfo{font-size:14px;line-height:1.55;color:var(--soft);background:var(--ink);border:2px solid var(--line);padding:8px 12px;margin-top:10px;min-height:3.2em}
 .lvinfo .err{color:#FF8A80}
 .legend{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 18px;font-size:14.5px;margin:0 0 16px}
@@ -154,6 +158,9 @@ select{font:15px var(--sans);background:var(--ink);color:var(--text);border:2px 
 .lv div{padding:8px 11px 11px;font-size:13.5px;line-height:1.55;color:var(--soft)}
 .lv h5{margin:0 0 4px;font-size:15px;color:var(--text)}
 .lv h5 span{font-family:var(--mono);color:var(--gold);margin-right:6px}
+.lv h5 small{font-size:12px;font-weight:400;color:var(--dim);margin-left:6px}
+.lv.wide{grid-column:1/-1}
+.lv.wide img{image-rendering:auto}
 .chip{display:inline-block;font-size:12px;line-height:1;padding:4px 6px;margin:6px 4px 0 0;background:var(--ink);color:var(--p2);border:1px solid var(--line)}
 
 /* ---------- sound cards ---------- */
@@ -226,9 +233,9 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
       <p>两个人用同一个键盘，一个控制橙色小狐狸，一个控制青色小兔子。每一关都要<strong>一起</strong>拿到钥匙、打开门、走进门。很多地方一个人去不了，只能合作。</p>
       <p>这一页写给<strong>没做过游戏、但会写程序</strong>的人。前半讲“为什么这样设计”，后半讲“代码是怎么做到的”。不少图是<em>能动手玩的</em>：拖滑块、改关卡、听声音。</p>
       <div class="stats">
-        <div class="stat"><b>14</b><span>个关卡</span></div>
-        <div class="stat"><b>~1980</b><span>行游戏代码（Rust）</span></div>
-        <div class="stat"><b>131</b><span>个自动测试，0.05 秒跑完</span></div>
+        <div class="stat"><b>16</b><span>个关卡，最长的 4 屏宽</span></div>
+        <div class="stat"><b>~2150</b><span>行游戏代码（Rust）</span></div>
+        <div class="stat"><b>159</b><span>个自动测试，0.1 秒跑完</span></div>
         <div class="stat"><b>0</b><span>张图片素材：全是代码画的方块</span></div>
         <div class="stat"><b>0</b><span>个声音文件：全是代码算出来的</span></div>
         <div class="stat"><b>60</b><span>步/秒，固定节拍</span></div>
@@ -272,7 +279,8 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
 </ul>
 <p>过关画面会分别显示两个人死了几次、捡了几个果子。只是记个数，不排名，也没有分数。</p>
 <div class="box why"><span class="tag">为什么</span>
-  <p><strong>每关正好一屏（32 × 18 格），画面不跟着人移动。</strong>两个人看同一个屏幕，如果画面跟着人走，一个人跑远了，另一个就出屏了。整关放在一屏里，就不用处理这个问题，而且两个人都能看到全局，可以边看边商量怎么走。</p>
+  <p><strong>前 14 关每关正好一屏（32 × 18 格），画面不跟着人移动。</strong>两个人看同一个屏幕，如果画面跟着人走，一个人跑远了，另一个就出屏了。整关放在一屏里，就不用处理这个问题，而且两个人都能看到全局，可以边看边商量怎么走。</p>
+  <p>第 15、16 关是孩子们要的“大地图”，有 3 屏和 4 屏宽，画面跟着两个人走。上面那个问题用一条规则解决：<strong>谁也走不出屏幕</strong>，跑到屏幕边就像撞到一堵墙，得等队友跟上来。见 <a href="#wide">2.15</a>。</p>
 </div>
 
 <h3 id="why-coop"><span class="no">1.2</span>为什么必须合作：跳多高是算好的</h3>
@@ -291,8 +299,8 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
 <ul>
   <li>想让一个人自己能过：台阶不超过 <strong>2 格</strong>。</li>
   <li>想让两个人必须叠罗汉：钥匙放在 <strong>3 格</strong>高的台子上，比如第 2、3 关。</li>
-  <li>想让玩家用上弹射：东西放到 <strong>4～5 格</strong>高。4 格（第 9 关的钥匙台）两人差不多同时按跳就能蹭上去；<strong>正好 5 格</strong>就非得等下面的人跳到最高点再跳不可，第 10～14 关都是这么设计的。</li>
-  <li>压力板是另一种必须两个人的设计：<strong>有人踩着板子，闸门才开</strong>，可踩板的人自己过不去。第 4～9 关和第 11、13、14 关都用到了。</li>
+  <li>想让玩家用上弹射：东西放到 <strong>4～5 格</strong>高。4 格（第 9 关的钥匙台）两人差不多同时按跳就能蹭上去；<strong>正好 5 格</strong>就非得等下面的人跳到最高点再跳不可，第 10～16 关都是这么设计的。</li>
+  <li>压力板是另一种必须两个人的设计：<strong>有人踩着板子，闸门才开</strong>，可踩板的人自己过不去。第 4～9 关和第 11、13～16 关都用到了。</li>
 </ul>
 <figure>
   <img class="shot" src="img/action-stack.png" alt="第 2 关：青色兔子站在橙色狐狸头上" loading="lazy" width="1024" height="576">
@@ -302,7 +310,7 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
   <p>“一个人肯定过不去”这种话很容易说错，玩家总能找到设计者没想到的跳法。所以每一关都配了测试：让电脑模拟一个人，<strong>把所有站位和所有跳法都试一遍</strong>，确认一个人确实拿不到钥匙。见 <a href="#brute">3.3</a>。</p>
 </div>
 
-<h3 id="levels"><span class="no">1.3</span>十四关，每关教一样新东西</h3>
+<h3 id="levels"><span class="no">1.3</span>十六关，每关教一样新东西</h3>
 <p class="lead">新东西第一次出现时，那一关只考它，后面的关再把学过的东西组合起来。</p>
 <div class="gallery">
   <div class="lv"><a href="img/level-1.png"><img src="img/level-1.png" alt="第 1 关 First Steps 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>1</span>First Steps</h5>学走路、跳台阶、跳过尖刺坑。一个人就能拿到钥匙，但门要两个人都进去才算过关。<br><span class="chip">走</span><span class="chip">跳</span><span class="chip">尖刺</span><span class="chip">钥匙和门</span></div></div>
@@ -318,7 +326,9 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
   <div class="lv"><a href="img/level-11.png"><img src="img/level-11.png" alt="第 11 关 Lift Off 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>11</span>Lift Off</h5>先弹射上左边的高台，踩住压力板放队友过闸门；队友再踩右边的板子把你接过去；最后再弹射一次，上右边的崖拿钥匙。<br><span class="chip">弹射</span><span class="chip">压力板</span><span class="chip">轮流</span></div></div>
   <div class="lv"><a href="img/level-12.png"><img src="img/level-12.png" alt="第 12 关 Needle 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>12</span>Needle</h5>跳过两段尖刺，在紧贴柱子的那一格叠起来，弹射到只有<strong>一格宽</strong>的柱顶。方向键松晚了就会飞过去，掉进右边一整排尖刺。<br><span class="chip">弹射</span><span class="chip">落点要准</span><span class="chip">尖刺</span></div></div>
   <div class="lv"><a href="img/level-13.png"><img src="img/level-13.png" alt="第 13 关 Clockwork Hatch 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>13</span>Clockwork Hatch</h5>左上角密室里关着一只蘑菇，它每走过一次压力板，头顶的活板门和地上的闸门就开 1 秒多。弹射要卡在这一下穿过活板门。<br><span class="chip">弹射</span><span class="chip">蘑菇踩板</span><span class="chip">节奏</span></div></div>
-  <div class="lv"><a href="img/level-14.png"><img src="img/level-14.png" alt="第 14 关 Home Tower 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>14</span>Home Tower</h5>最后一关。先踩扁蘑菇，弹射上塔，踩板子打开塔脚的闸门，队友从塔里的楼梯爬上来；再弹射上塔顶，跳过尖刺、躲开蘑菇拿钥匙，回到半腰的门。<br><span class="chip">综合</span></div></div>
+  <div class="lv"><a href="img/level-14.png"><img src="img/level-14.png" alt="第 14 关 Home Tower 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>14</span>Home Tower</h5>一屏关卡的最后一关。先踩扁蘑菇，弹射上塔，踩板子打开塔脚的闸门，队友从塔里的楼梯爬上来；再弹射上塔顶，跳过尖刺、躲开蘑菇拿钥匙，回到半腰的门。<br><span class="chip">综合</span></div></div>
+  <div class="lv wide"><a href="img/level-15.png"><img src="img/level-15.png" alt="第 15 关 Mushroom Valley 全图，3 屏宽" loading="lazy" width="3072" height="576"></a><div><h5><span>15</span>Mushroom Valley <small>3 屏宽</small></h5>踩着蘑菇跳过一串尖刺小岛；弹射上 4 格高的悬崖，踩住崖顶的板子，崖下隧道的闸门才开，队友进去还得对付隧道里的蘑菇；跳过一排浮在尖刺上的小台子；清掉小围栏里的两只蘑菇，再弹射上 5 格高的柱子拿钥匙。然后原路回家。一共 7 只蘑菇、3 面旗子。<br><span class="chip">宽关卡</span><span class="chip">旗子</span><span class="chip">弹射</span><span class="chip">压力板</span><span class="chip">蘑菇</span><span class="chip">尖刺</span></div></div>
+  <div class="lv wide"><a href="img/level-16.png"><img src="img/level-16.png" alt="第 16 关 The Long Way Home 全图，4 屏宽" loading="lazy" width="4096" height="576"></a><div><h5><span>16</span>The Long Way Home <small>4 屏宽 · 最后一关</small></h5>小岛忽高忽低，其中一个坑 4 格宽，得贴着边起跳；“接力闸门”两边各有一块板，一人踩一边，轮流放对方过去；弹射越过闸门柱上塔，塔顶的板子打开楼梯口，放队友爬上来；尖刺上的独木桥有两只蘑菇；钥匙架最高，只有站在刺池中间的石柱上弹射才够得着。回家的路上还要再接力一次。一共 8 只蘑菇、3 面旗子。<br><span class="chip">宽关卡</span><span class="chip">接力</span><span class="chip">弹射</span><span class="chip">落点要准</span><span class="chip">综合</span></div></div>
 </div>
 <p>拿压力板来说，它在后面几关里每次都换一种用法：</p>
 <ul>
@@ -329,6 +339,8 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
   <li>第 8 关：反过来，闸门关着的时候才是路。</li>
   <li>第 11、14 关：板子在高处，踩板的人得先被弹射上去。</li>
   <li>第 13 关：蘑菇关在密室里当闹钟，头顶的活板门只在它踩板时打开。</li>
+  <li>第 15 关：板子在悬崖顶上，闸门在悬崖脚下的隧道口。</li>
+  <li>第 16 关：闸门两边各一块板，两个人像接力一样轮流踩；回家时再反过来接力一次。</li>
 </ul>
 <p>规则一直没变，只是同一个规则换着花样出题。</p>
 
@@ -338,6 +350,7 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
 <div class="tw"><table>
   <tr><th>规则</th><th>具体怎么做</th></tr>
   <tr><td>不限命</td><td>碰到尖刺、掉出地图、被蘑菇从侧面碰到，就“噗”一下，<strong>1 秒</strong>后在本关起点重新出现。没有“游戏结束”。</td></tr>
+  <tr><td>旗子</td><td>第 15、16 关很长，每一屏左右插着一面旗子。两个人都碰到，旗子就亮了；之后谁死了，两个人一起回到这面旗子，不用从头再来。见 <a href="#wide">2.15</a>。</td></tr>
   <tr><td>随时重来</td><td>按 <kbd>R</kbd>，本关从头开始。</td></tr>
   <tr><td>钥匙不会丢</td><td>拿钥匙的人死了，钥匙掉在原地。钥匙掉进尖刺或掉出地图，会自动回到一开始的位置。</td></tr>
   <tr><td>闸门不夹人</td><td>闸门要关的时候，如果某一格里有人、有蘑菇或有掉在那里的钥匙，<strong>这一格先不关</strong>，等里面空了再关。</td></tr>
@@ -378,7 +391,7 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
   <text x="540" y="258" text-anchor="middle" font-size="13" class="dim">事件变成声音</text>
   <rect class="bx2" x="680" y="206" width="150" height="70"/>
   <text x="755" y="234" text-anchor="middle" font-size="15" font-weight="700" class="mono">tests/</text>
-  <text x="755" y="258" text-anchor="middle" font-size="13" class="dim">131 个测试</text>
+  <text x="755" y="258" text-anchor="middle" font-size="13" class="dim">159 个测试</text>
   <path class="ar" d="M480 132V170H275V202"/>
   <path class="ar" d="M540 132V202"/>
   <path class="arg" d="M755 206V136"/>
@@ -391,7 +404,7 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
 <p>外面那一半（<code>main.rs</code>、<code>render.rs</code>、<code>audio.rs</code>）用 <a href="https://macroquad.rs/">macroquad</a> 这个 Rust 小游戏库开窗口、读键盘、画方块、放声音。</p>
 <div class="box why"><span class="tag">为什么这样分</span>
   <ol>
-    <li><strong>好测试。</strong>测试代码直接调用 <code>World::step</code>，不用开窗口，一眨眼就能“玩”几万步。131 个测试 0.05 秒跑完。</li>
+    <li><strong>好测试。</strong>测试代码直接调用 <code>World::step</code>，不用开窗口，一眨眼就能“玩”几万步。159 个测试 0.1 秒跑完。</li>
     <li><strong>结果固定。</strong>sim 里没有随机数，也不受电脑快慢影响。同样的按键顺序，每次得到完全一样的结果。所以测试里写好的“按键剧本”每次都能原样重演。</li>
     <li><strong>网页版和桌面版用的是同一份规则代码。</strong></li>
   </ol>
@@ -403,15 +416,17 @@ pub fn step(&mut self, inputs: [PlayerInput; 2]) {
     self.events.clear();             // 上一步的事件清空
     if self.complete { return; }     // 已经过关就不动了
     self.frame += 1;
-    self.respawn_tick();             // 死了的人倒计时，到点回起点
+    self.respawn_tick();             // 死了的人倒计时，到点回起点（宽关卡：两人一起回旗子）
     self.move_players(inputs);       // 跑、跳、撞墙、叠罗汉
     self.move_mushrooms();           // 蘑菇走路、掉头
     self.mushroom_contacts(prev);    // 踩扁了蘑菇，还是被蘑菇碰死
     self.check_hazards();            // 尖刺、掉出地图
     self.update_key();               // 捡钥匙、钥匙跟着人走、钥匙掉落
     self.collect_fruit();
+    self.touch_flags();              // 两个人都碰到的旗子亮起来
     self.update_gates();             // 压力板 → 闸门
     self.check_door();               // 开门；两个人都进门就过关
+    self.update_camera();            // 镜头对准两个人的中点
 }
 </script>
 <p>一步之内，<strong>先移动，再检查碰到了什么</strong>，顺序是固定的。这一页后面的每一节，基本就是这里的某一行。</p>
@@ -454,13 +469,14 @@ if self.acc >= DT {
 </div>
 
 <h3 id="level-text"><span class="no">2.3</span>关卡就是一段文字</h3>
-<p class="lead">每一关是一个 32 列 × 18 行的文本文件，一个字符代表一格。要改关卡，改文字就行。</p>
+<p class="lead">每一关是一个文本文件，一个字符代表一格：18 行高，32 列（一屏）到 128 列（四屏）宽。要改关卡，改文字就行。</p>
 <div class="legend">
   <div><code>#</code> 墙</div><div><code>.</code> 或空格：空地</div>
   <div><code>1</code> <code>2</code> 两个玩家的出生点</div><div><code>K</code> 钥匙（每关一把）</div>
   <div><code>D</code> 门（摆成一块，通常 2×2）</div><div><code>^</code> 尖刺</div>
   <div><code>m</code> 蘑菇</div><div><code>f</code> 果子</div>
   <div><code>P</code> 压力板</div><div><code>G</code> 闸门</div>
+  <div><code>C</code> 旗子（只在宽关卡里有用）</div>
 </div>
 <figure>
   <div class="ctl">
@@ -470,11 +486,11 @@ if self.acc >= DT {
   </div>
   <div class="lvgrid">
     <div><pre id="lvPre"></pre><textarea id="lvTa" spellcheck="false" hidden aria-label="关卡文本，可以编辑"></textarea></div>
-    <div><canvas id="lvCan" class="px"></canvas><div class="lvinfo" id="lvInfo">把鼠标移到左边的字符或右边的地图上，看看每一格是什么。</div></div>
+    <div><div id="lvScroll"><canvas id="lvCan" class="px"></canvas></div><div class="lvinfo" id="lvInfo">把鼠标移到左边的字符或右边的地图上，看看每一格是什么。</div></div>
   </div>
-  <figcaption>左边是关卡文件原文（第一行 <code>name:</code> 是关卡名；第 10 关还有第二行 <code>hint:</code>，是显示在屏幕上方的英文提示），右边是同一段文字画出来的样子。这里的绘图代码是照着游戏的 <code>render.rs</code> 翻译成 JavaScript 的，所以和游戏里看到的一样。点 <b>改一改</b> 可以直接编辑：把某个 <code>.</code> 改成 <code>^</code>，或者删掉 <code>K</code>，看看会有什么提示。</figcaption>
+  <figcaption>左边是关卡文件原文（第一行 <code>name:</code> 是关卡名；第 10 关还有第二行 <code>hint:</code>，是显示在屏幕上方的英文提示），右边是同一段文字画出来的样子。这里的绘图代码是照着游戏的 <code>render.rs</code> 翻译成 JavaScript 的，所以和游戏里看到的一样。点 <b>改一改</b> 可以直接编辑：把某个 <code>.</code> 改成 <code>^</code>，或者删掉 <code>K</code>，看看会有什么提示。第 15、16 关比较宽，文字和地图都可以左右滚动。</figcaption>
 </figure>
-<p>为什么是 32 × 18？每格 16 像素，32 × 16 = 512，18 × 16 = 288，所以一关就是一张 512 × 288 的小图，正好是 16:9。游戏先把世界画在这张小图上，再<strong>整数倍放大</strong>到窗口：1024 × 576 的窗口刚好放大 2 倍。具体见 <a href="#pixels">2.13</a>。</p>
+<p>为什么是 32 × 18？每格 16 像素，32 × 16 = 512，18 × 16 = 288，所以一关就是一张 512 × 288 的小图，正好是 16:9。游戏先把世界画在这张小图上，再<strong>整数倍放大</strong>到窗口：1024 × 576 的窗口刚好放大 2 倍。具体见 <a href="#pixels">2.13</a>。第 15、16 关更宽（96 列和 128 列），游戏每次只画镜头里的那一屏，见 <a href="#wide">2.15</a>。</p>
 <p>读关卡的代码（解析器）很直接：一行一行、一个字符一个字符地看。不会动的东西（墙、尖刺、闸门）填进一个格子数组；会动或会被拿走的东西（人、钥匙、蘑菇、果子）只记下位置，开局时再变成一个个对象。</p>
 <script type="text/plain" class="code" data-title="src/sim/level.rs · 一个字符一个字符地读（节选，有简化）">
 for (row, (line_no, line)) in lines.iter().enumerate() {
@@ -494,6 +510,7 @@ for (row, (line_no, line)) in lines.iter().enumerate() {
             'm' => mushrooms.push(at),
             'f' => fruits.push(at),
             'P' => plates.push(at),
+            'C' => checkpoints.push(at),                      // 旗子
             // '1' 和 '2' 跟 'K' 一样，只能有一个……
             other => return Err(here(format!("unknown character '{other}' ..."))),
         }
@@ -504,7 +521,7 @@ for (row, (line_no, line)) in lines.iter().enumerate() {
 <ul>
   <li>必须有 <code>1</code>、<code>2</code>、<code>K</code>，而且各只能有一个；至少要有一个 <code>D</code>。</li>
   <li>有闸门 <code>G</code> 就必须有压力板 <code>P</code>，否则闸门永远打不开。</li>
-  <li>大小必须正好 32 × 18。这条是后来补上的。以前如果 <code>name:</code> 后面多了个空行、行尾多了空格，或者某一行短了一截，关卡照样能读进来，只是有一部分地图跑到屏幕外面，还没有任何提示。现在会直接报错，并提醒“是不是多了空行？行尾有空格？”</li>
+  <li>高必须正好 18 行，宽 32～128 列，<strong>每一行一样长</strong>。这条是后来补上的。以前如果 <code>name:</code> 后面多了个空行、行尾多了空格，或者某一行短了一截，关卡照样能读进来，只是有一部分地图跑到屏幕外面，还没有任何提示。现在会直接报错。第五版允许关卡变宽以后，“每一行一样长”更要紧了：哪一行行尾多了个空格，就报哪一行的行号。</li>
 </ul>
 
 <h3 id="jump"><span class="no">2.4</span>跳跃：速度、重力，和一个可以玩的实验室</h3>
@@ -824,7 +841,7 @@ impl Tile {
 <p>规则只有三条：</p>
 <ol>
   <li><strong>踩板</strong>：活着的人或蘑菇，碰到压力板那一格最下面 3 像素高的区域，就算踩住了。掉在地上的钥匙不算。</li>
-  <li><strong>一关只有一组</strong>：任何一块板被踩住，这一关<em>所有</em>闸门一起打开。孩子不用去记“哪块板连着哪扇门”。代价是能出的题型少一些，十四关里每关都只有一组闸门。</li>
+  <li><strong>一关只有一组</strong>：任何一块板被踩住，这一关<em>所有</em>闸门一起打开。孩子不用去记“哪块板连着哪扇门”。代价是能出的题型少一些，十六关里每关都只有一组闸门。第 16 关有三块板（接力闸门两边各一块，塔顶一块），也是同一组：踩哪一块，全关的闸门都开。</li>
   <li><strong>不夹人</strong>：闸门要关的时候，一格一格地看，那一格里有人、有蘑菇或者有掉落的钥匙，就先不关。</li>
 </ol>
 <div class="cols3">
@@ -1047,14 +1064,84 @@ cp -r levels dist/levels
   <li><strong>Retina 屏会再放大一次。</strong>上一节说过，加一行 CSS，让像素保持方正。</li>
 </ol>
 
+<h3 id="wide"><span class="no">2.15</span>宽关卡：镜头、屏幕边和旗子</h3>
+<p class="lead">第 15、16 关有 3 屏和 4 屏宽。画面跟着两个人走，可两个人永远在同一个屏幕里；谁死了，两个人一起回到最近亮起的旗子。</p>
+<p>孩子们打完 14 关，要两关“非常难、画面更大、蘑菇和刺多一些”的。“画面更大”有三种做法：一屏塞进更多、更小的格子（在笔记本上就太小了）；把窗口开大（地图并没有变大）；地图比一屏宽，镜头跟着人走。选了最后一种，于是多了三条规则。</p>
+<figure>
+<svg viewBox="0 0 840 230" role="img" aria-label="宽关卡：镜头对准两人中点，屏幕边挡住往外跑的人">
+  <rect class="bx2" x="20" y="46" width="800" height="124"/>
+  <path d="M287 46V170M553 46V170" stroke="#2A3A4A" stroke-width="2" stroke-dasharray="6 6"/>
+   <rect x="20" y="160" width="800" height="10" fill="#5B6B7A"/>
+   <rect x="210" y="34" width="267" height="148" fill="rgba(255,211,77,.06)" stroke="#FFD34D" stroke-width="3"/>
+   <text x="343" y="26" text-anchor="middle" font-size="13" class="gold">看到的一屏：512 像素</text>
+   <rect x="212" y="146" width="9" height="14" fill="#F28C28"/>
+   <rect x="464" y="146" width="9" height="14" fill="#3BB5C4"/>
+   <rect x="283" y="62" width="120" height="20" style="fill:var(--ink)"/>
+   <text x="343" y="76" text-anchor="middle" font-size="12.5">两人中点 = 镜头中心</text>
+   <path d="M343 86V160" stroke="#F4F1E8" stroke-width="1.5" stroke-dasharray="4 4"/>
+   <path d="M477 34V182" stroke="#FF8A80" stroke-width="5"/>
+   <rect x="483" y="90" width="96" height="56" style="fill:var(--ink)"/>
+   <text x="486" y="104" font-size="12.5" style="fill:#FF8A80">屏幕边：</text>
+   <text x="486" y="122" font-size="12.5" style="fill:#FF8A80">兔子像撞到墙，</text>
+   <text x="486" y="140" font-size="12.5" style="fill:#FF8A80">等狐狸跟上</text>
+   <path d="M74 160V132" stroke="#8A9BAA" stroke-width="2"/><rect x="75" y="133" width="12" height="8" fill="#FFD34D"/>
+  <text x="80" y="122" text-anchor="middle" font-size="12" class="gold">亮了的旗子</text>
+  <path d="M640 160V132" stroke="#8A9BAA" stroke-width="2"/><rect x="641" y="133" width="12" height="8" fill="#8899AA"/>
+  <text x="646" y="122" text-anchor="middle" font-size="12" class="dim">还没亮</text>
+  <text x="420" y="206" text-anchor="middle" font-size="13" class="dim">整关 1536 像素（第 15 关，3 屏宽）；虚线是屏与屏的分界，游戏里看不见</text>
+</svg>
+<figcaption>镜头框住两个人，跟着他们的中点左右移动。兔子已经跑到屏幕右边，再往右就走不动了。</figcaption>
+</figure>
+
+<h4>镜头：对准两个人的中点</h4>
+<p>镜头左边缘 <code>camera_x</code> = 两个活着的人中心的中点 − 256，再夹在 0 到“关卡宽 − 512”之间：走到关卡两头，镜头就停住，人自己走到屏幕边上。一屏宽的关卡，这个值永远是 0，所以前 14 关一点也没变。</p>
+<script type="text/plain" class="code" data-title="src/sim/world.rs · 镜头（完整）">
+fn update_camera(&mut self) {
+    let alive: Vec<f32> = self.players.iter().filter(|p| p.alive()).map(|p| p.body.center_x()).collect();
+    if alive.is_empty() {
+        return;                                        // 两个人都死了：镜头不动
+    }
+    let mid = alive.iter().sum::<f32>() / alive.len() as f32;
+    let max = (self.level.width as f32 * TILE - VIEW_W).max(0.0);
+    self.camera_x = (mid - VIEW_W / 2.0).clamp(0.0, max);
+}
+</script>
+<p><strong>镜头只左右动，不上下动。</strong>要是上下也跟着动，一个人掉进深坑，就可能和另一个人差出一屏多高，没有简单的规则能让两个人同时在画面里。所以宽关卡还是 18 行高，只是变宽。</p>
+<p>画的时候，镜头位置先取整再用，像素就不会在两格之间“抖”；而且只画镜头里能看见的那三十几列。</p>
+
+<h4>屏幕边：像一堵墙</h4>
+<p>两个人都活着的时候，谁也走不出这一屏：跑到屏幕边就停下，等队友跟上来，镜头跟着中点挪过去，前面的人才能接着走。所以两人中心最多相距 500 像素。</p>
+<script type="text/plain" class="code" data-title="src/sim/world.rs · 屏幕边（完整）">
+/// 只挡往外走：本来就在屏幕外的人不会被拉进来（那可能把他拉进墙里），只是不能再往外走。
+fn keep_on_screen(b: &mut Aabb, x0: f32, edge: Option<(f32, f32)>) {
+    if let Some((left, right)) = edge {
+        b.x = b.x.clamp(left.min(x0), (right - b.w).max(x0));
+    }
+}
+</script>
+<p><code>x0</code> 是这个人这一步开始时的位置。如果他本来就在屏幕外（比如测试里直接摆过去的），边界就退到他所在的地方。往里推会把人推进墙里，那比出屏糟糕得多。队友死了的那 1 秒里，<code>edge</code> 是 <code>None</code>，不挡，镜头只跟着活着的人。</p>
+
+<h4>旗子：两个人都碰到才算</h4>
+<p>关卡文件里的 <code>C</code> 是旗子。谁碰到旗子，旗杆下就亮起这个人颜色的小点；两个人都碰到，旗子变成金色，响一声（和拿到钥匙是同一个声音），成为新的复活点。宽关卡里一个人死了，1 秒后<strong>两个人一起</strong>回到这面旗子：狐狸站在旗子那一格，兔子站在右边一格。还没有亮的旗子，就都回起点。没死的那个人手里拿着钥匙的话，钥匙还在他手里。</p>
+<div class="box why"><span class="tag">为什么两个人一起回去</span>
+  <p>设计文档里有一条反目标：<strong>死一次不能让人越过障碍</strong>。另外两种做法都考虑过：</p>
+  <ul>
+    <li>死了的人在队友身边复活：最宽容，可死亡就成了免费传送。第 16 关的接力闸门，一个人过去以后，另一个往尖刺上一跳，就到对面了。</li>
+    <li>只有死了的人回旗子：他可能离队友三屏远，一个镜头装不下两个人。</li>
+  </ul>
+  <p>两个人一起回去，就没有这两个问题。旗子要两个人都碰到才亮，也是这个道理：一个人冲到前面碰一下旗子，不能把两个人都带过去。</p>
+</div>
+<p>做的时候还发现一个问题：如果复活点永远是“最后亮的那面旗子”，拿到钥匙往回走时，在家门口死一次，两个人会被送回关卡最远的那一头。所以改成：一面旗子亮起时，别的旗子都“忘掉”谁碰过它们；回家路上两个人一起走过一面旧旗子，它就重新成为复活点。</p>
+<p>这些规则在 <code>tests/camera.rs</code>（8 个）和 <code>tests/checkpoints.rs</code>（9 个）里都有测试。比如 <code>runner_is_stopped_at_the_screen_edge</code>：一个人一直往右跑，另一个不动，跑的人停在离队友 500 像素的地方，不动的那个一像素也没被挪；<code>dying_cannot_skip_ahead</code>：一个人碰了前面的旗子，另一个人死了，旗子不亮，两个人都回起点。</p>
+
 <section class="part" id="test">
   <div class="num">PART 3</div>
   <h2>第三部分 · 测试和开发过程</h2>
   <p>游戏通常靠人一遍一遍地玩来找问题。这个项目把大部分“玩”交给了电脑：规则那一半是纯计算，电脑一秒钟能替人玩上几万步。</p>
 </section>
 
-<h3 id="tests"><span class="no">3.1</span>131 个测试，0.05 秒跑完</h3>
-<p class="lead">每改一处规则，都手动把 14 关重玩一遍是做不到的。运行 <code>cargo test</code>，电脑会在一眨眼间把检查全做一遍。</p>
+<h3 id="tests"><span class="no">3.1</span>159 个测试，0.1 秒跑完</h3>
+<p class="lead">每改一处规则，都手动把 16 关重玩一遍是做不到的。运行 <code>cargo test</code>，电脑会在一眨眼间把检查全做一遍。</p>
 <p>测试就是一小段程序：搭一个小世界，按几下键，检查结果对不对。比如这个，检查一个人的跳跃高度在 2 格和 3 格之间：</p>
 <script type="text/plain" class="code" data-title="tests/movement.rs">
 #[test]
@@ -1065,7 +1152,7 @@ fn jump_height_is_between_two_and_three_tiles() {
 </script>
 <p>如果哪天有人改了重力或者起跳速度，让人能一下跳上 3 格，这个测试就会失败，并告诉你实际跳了多高。</p>
 <div id="testBars" class="bars"></div>
-<p class="note">131 个测试分布在 10 个文件里。<span style="color:var(--p1)">■</span> 是“整关”测试，用的是真实的关卡文件。</p>
+<p class="note">159 个测试分布在 12 个文件里。<span style="color:var(--p1)">■</span> 是“整关”测试，用的是真实的关卡文件。</p>
 
 <h3 id="bots"><span class="no">3.2</span>机器人玩家：证明每一关都能通关</h3>
 <p class="lead">每一关都有一个“机器人”，照着写好的剧本把这一关打一遍。打不通，测试就失败。</p>
@@ -1097,6 +1184,12 @@ fn level_1_can_be_finished() {
   <li><strong>“试几种，挑能成的”</strong>：有的地方需要碰运气，比如等蘑菇走开再跳。<code>Bot</code> 可以把整个世界<em>复制</em>一份，在副本上试一种跳法，成了就采用，不成就换下一种。游戏世界只是一个普通的数据结构，复制一份很便宜。</li>
   <li><strong>剧本很精确</strong>：精确到“按住跳几帧”。所以物理参数一改，剧本可能就走不通了，测试会马上报出来。见下面 3.4 的实验。</li>
 </ul>
+<p>第 15、16 关的剧本长得多：机器人一次都不失误，也要玩 6257 帧和 8082 帧（1 分 44 秒和 2 分 15 秒）。所以又加了两个“会自己找办法”的动作：</p>
+<ul>
+  <li><code>jump_onto</code>：从站的地方往左或往右，跳到某个高度的台子上。按跳的长短、晚几帧再按方向键（先往上跳、再往旁边拐，免得撞头）、先助跑几步再跳（贴着边起跳，4 格宽的坑非这样不可），一种一种在副本上试，用第一个落得稳、没死人的。</li>
+  <li><code>stomp_one</code>：站着等蘑菇走近，近到某个距离就跳，试出一个能把它踩扁、自己又不被碰死的时机。</li>
+</ul>
+<p>还有一个新麻烦是屏幕边：两个人不能离开超过一屏。最早的剧本让兔子一路先走，结果兔子走到一半就被屏幕边挡住了。现在的剧本像接力一样<strong>交替前进</strong>：一个人往前走一段，等另一个跟上来。</p>
 
 <h3 id="brute"><span class="no">3.3</span>“一个人肯定过不去”：让电脑把所有可能都试一遍</h3>
 <p class="lead">“能通关”写一个剧本就能证明；“一个人过不去”却不能靠一个剧本，只能让电脑一个不落地试。</p>
@@ -1107,6 +1200,9 @@ fn level_1_can_be_finished() {
   <li><strong>每一帧</strong>都检查：钥匙在不在他手里？</li>
 </ul>
 <p>40 × 24 = 960 次尝试，每次一百多帧，加起来十几万步，也只要几毫秒。</p>
+<div class="box tip"><span class="tag">宽关卡里要小心</span>
+  <p>在第 15、16 关里，“把玩家 2 放到很远的地方”是错的：玩家 1 会被屏幕边挡住，测试就因为<em>错误的原因</em>通过了。所以这两关把玩家 2 停在旁边，就站在悬崖脚下、柱子上，还让玩家 1 从玩家 2 头上起跳试一遍：叠罗汉差一格，正好证明“非弹射不可”。</p>
+</div>
 <script type="text/plain" class="code" data-title="tests/level_solutions.rs · 一个人拿不到钥匙（完整）">
 fn solo_never_gets_key(file: &str, park: (f32, f32), spots: &[(f32, f32)], dir: i8) {
     let mut base = Bot::load(file);
@@ -1143,7 +1239,7 @@ fn solo_never_gets_key(file: &str, park: (f32, f32), spots: &[(f32, f32)], dir: 
 <p>把 <code>physics.rs</code> 里的 <code>JUMP_VELOCITY</code> 从 240 改大，再跑 <code>cargo test</code>。下面是真实的运行结果：</p>
 <div class="tw"><table>
   <tr><th>起跳速度</th><th>失败的测试</th><th>说明了什么</th></tr>
-  <tr><td class="c">240</td><td>无，131 个全部通过</td><td>现在的设计</td></tr>
+  <tr><td class="c">240</td><td>无，159 个全部通过</td><td>现在的设计</td></tr>
   <tr><td class="c">260</td><td>
     <code>two_players_cannot_climb_a_six_tile_wall</code><br>
     <code>level_12_can_be_finished</code></td>
@@ -1159,10 +1255,13 @@ fn solo_never_gets_key(file: &str, park: (f32, f32), spots: &[(f32, f32)], dir: 
     <code>level_9_key_needs_two_players</code><br>
     <code>level_5_can_be_finished</code><br>
     <code>level_12_can_be_finished</code><br>
-    <code>level_14_can_be_finished</code></td>
-    <td>一个人就能跳上 3 格，第 2、5、8、9 关都不需要队友了；弹射的时机也变了；第 5、12、14 关的机器人剧本也不灵了，因为跳的距离变了</td></tr>
+    <code>level_14_can_be_finished</code><br>
+    <code>level_15_cliff_needs_a_launch</code><br>
+    <code>level_15_can_be_finished</code></td>
+    <td>一个人就能跳上 3 格，第 2、5、8、9 关都不需要队友了；第 15 关 4 格高的悬崖，叠罗汉就上去了；弹射的时机也变了；第 5、12、14、15 关的机器人剧本也不灵了，因为跳的距离变了</td></tr>
 </table></div>
 <p>只改了一个数字，测试就准确指出了哪几关被“玩坏”了。这就是为什么要花力气写这些测试。</p>
+<p>第 15、16 关的“一个人过不去”测试也这样检查过：把悬崖、闸门柱降成 3 格，把钥匙柱和钥匙架降低，把压力板挪到紧挨闸门，每一种改动都有测试报警。</p>
 
 <h3 id="process"><span class="no">3.5</span>开发过程</h3>
 <p class="lead">先写设计文档，再拆成小任务；每个任务先写测试、再写代码；最后请一个没参与写代码的“人”从头审查一遍。</p>
@@ -1173,7 +1272,7 @@ fn solo_never_gets_key(file: &str, park: (f32, f32), spots: &[(f32, f32)], dir: 
   <li><strong>审查</strong>：全部做完后，由一个全新的审查者（另一个 AI 助手，没看过写代码的过程）通读所有改动、挑毛病。重要的问题当场修，小问题记下来留着以后处理。</li>
   <li><strong>合并、推送</strong>。</li>
 </ol>
-<p>下面是真实的提交记录（前两版在同一天晚上，第三、四版在第二天下午）：</p>
+<p>下面是真实的提交记录（前两版在同一天晚上，第三到五版在第二天下午）：</p>
 <ul class="tl">
   <li class="big"><time>20:39</time>第一版设计文档</li>
   <li><time>20:45</time>第一版实现计划</li>
@@ -1198,8 +1297,16 @@ fn solo_never_gets_key(file: &str, park: (f32, f32), spots: &[(f32, f32)], dir: 
   <li><time>22:47</time>第二版 README</li>
   <li class="big"><time>次日 14:10</time>第三版：关卡提示行 + 第 10～14 关（必须弹射）</li>
   <li class="big"><time>次日 14:29</time>第四版：试玩反馈“弹射太难”，点一下就行，时机窗口放宽到 1/3 秒</li>
+  <li class="big"><time>次日 15:58</time>第五版设计和计划：孩子要“非常难、画面更大、蘑菇和刺多一些”的两关</li>
+  <li><time>次日 16:00</time>关卡最宽 4 屏，可以插旗子</li>
+  <li><time>次日 16:02</time>镜头跟着两个人走，谁也出不了屏幕</li>
+  <li><time>次日 16:04</time>旗子：宽关卡里一人死了，两人一起回到旗子</li>
+  <li><time>次日 16:05</time>画会滚动的画面和旗子</li>
+  <li><time>次日 16:08</time>回家路上一起走过旧旗子，它重新成为复活点</li>
+  <li><time>次日 16:21</time>第 15 关 Mushroom Valley</li>
+  <li><time>次日 16:30</time>第 16 关 The Long Way Home</li>
 </ul>
-<p>可以看出节奏：每次提交只做一件事，每件事都带着测试。关卡花的时间最长（第 4～9 关用了半个多小时），因为每一关都要配“能通关”和“一个人过不去”两种测试，有好几次是测试先发现了关卡的问题。比如有一处台子突出来会撞头，有一处起跳点只有一格宽，都是改了关卡才通过的。</p>
+<p>可以看出节奏：每次提交只做一件事，每件事都带着测试。关卡花的时间最长（第 4～9 关用了半个多小时），因为每一关都要配“能通关”和“一个人过不去”两种测试，有好几次是测试先发现了关卡的问题。比如有一处台子突出来会撞头，有一处起跳点只有一格宽，都是改了关卡才通过的。第五版也一样：平地上 3 格宽的尖刺根本跳不过去（尖刺的危险区 44 像素，加上身体 12 像素，要飞 56 像素，可离地 8 像素以上只能飞 51 像素），只好改成 2 格；还有一面旗子插在台子正下方，人从台子上跳下来，直接越过了旗子，旗子不亮，就挪到了两个人一定会走过的地方。</p>
 
 <h3 id="diy"><span class="no">3.6</span>自己动手</h3>
 <p class="lead">最好的学习办法，是改一个数字，看看会发生什么。</p>
@@ -1220,7 +1327,7 @@ python3 -m http.server 8080 -d dist
 <ul>
   <li><strong>改手感</strong>：打开 <code>src/sim/physics.rs</code>，把 <code>GRAVITY</code> 改成 500，跳起来会更“飘”；把 <code>RUN_SPEED</code> 改成 60，人会走得慢吞吞。改完跑一下 <code>cargo test</code>，看看哪些关卡被影响了。</li>
   <li><strong>做一关</strong>：复制一个 <code>levels/</code> 里的文件，改成你想要的样子（可以先在上面的<a href="#level-text">关卡编辑器</a>里试），再把文件名加到 <code>levels/index.txt</code> 最后一行。关卡名只能用英文，因为游戏字体里没有中文字。</li>
-  <li><strong>跟孩子一起设计</strong>：在方格纸上画 32 × 18 的格子，一起想“这里要两个人怎么配合”。用 1.2 节的尺子：2 格一个人能上，3 格要叠罗汉，5 格要弹射。</li>
+  <li><strong>跟孩子一起设计</strong>：在方格纸上画 32 × 18 的格子（想做大地图就画宽一些，最多 128 列，每一屏左右插一面旗子），一起想“这里要两个人怎么配合”。用 1.2 节的尺子：2 格一个人能上，3 格要叠罗汉，5 格要弹射。</li>
   <li><strong>想加新东西？</strong>可以从这些开始：会动的平台、两组不同颜色的闸门、踩一下就一直开着的开关。每样都可以先写一个测试，描述“它应该怎样”，再去实现。</li>
 </ul>
 
@@ -1309,7 +1416,7 @@ const COL = {
   DOOR: '#8B5A2B', DOOR_DARK: '#5E3A1A', DOORWAY: '#0B0F14', FRUIT: '#E2443B', LEAF: '#4CAF50',
   CAP: '#D94141', STEM: '#F2DEB8', EYE: '#FFFFFF', PUPIL: '#1A1A1A', BARS: '#AEB8C2', BARS_DARK: '#6E7A86',
   PLATE_BASE: '#3A4652', PLATE_UP: '#D9534F', PLATE_UP_TOP: '#F08A80', PLATE_DOWN: '#6CD47E',
-  GOLD: '#FFD34D', P: ['#F28C28', '#3BB5C4'],
+  GOLD: '#FFD34D', DIM: '#8899AA', P: ['#F28C28', '#3BB5C4'],
 };
 const R = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 function tri(g, a, b, c, col) { g.fillStyle = col; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(c[0], c[1]); g.closePath(); g.fill(); }
@@ -1344,6 +1451,12 @@ function key(g, x, y) {
   x = Math.round(x); y = Math.round(y);
   R(g, x, y + 2, 5, 5, COL.GOLD); R(g, x + 2, y + 4, 1, 1, COL.BG); R(g, x + 5, y + 4, 5, 2, COL.GOLD);
   R(g, x + 7, y + 6, 1, 2, COL.GOLD); R(g, x + 9, y + 6, 1, 2, COL.GOLD);
+}
+function flag(g, x, y, lit, touched = [false, false]) {
+  R(g, x + 3, y + 1, 1, 15, COL.WALL_TOP);
+  const cloth = lit ? COL.GOLD : COL.DIM;
+  R(g, x + 4, y + 2, 8, 5, cloth); R(g, x + 4, y + 7, 5, 1, cloth);
+  touched.forEach((t, i) => R(g, x + 7 + i * 4, y + 13, 2, 2, t ? COL.P[i] : COL.WALL_DARK));
 }
 function fruit(g, x, y) { circ(g, x + 5, y + 6, 4, COL.FRUIT); R(g, x + 4, y + 1, 1, 2, COL.DOOR_DARK); R(g, x + 5, y, 2, 2, COL.LEAF); }
 function mushroom(g, x, y, dir, alive = true) {
@@ -1728,6 +1841,46 @@ hint: Jump off your friend at the top of their jump!
 #.........G..###################
 #.1.2...m.G..###################
 ################################`,
+`name: Mushroom Valley
+hint: Light the flags together. Clear the pen first!
+################################################################################################
+#..............................................................................................#
+#..............................................................................................#
+#..............................................................................................#
+#..............................................................................................#
+#..............................................................................................#
+#..............................................................................................#
+#..............................................................................................#
+#..............................................................................................#
+#..............................................................................................#
+#.................................................f.......................f....................#
+#.............................................................................................K#
+#.............f..............f.................P.............................................###
+#........................................############.........................m..............###
+#........................................G.............................##...####.............###
+#.DD.......m......m.......m..............G.............##.........##...............##........###
+#.DD.1.2.####^^^#####^^^####^^^.C...^^...G..#....m.....##..C....^^^^^^^^^^^^^^^^^^^^^.C.#.mm.###
+################################################################################################`,
+`name: The Long Way Home
+hint: Hold the gate for each other. Key is up high!
+################################################################################################################################
+#...............................................#..............................................................................#
+#...............................................#..............................................................................#
+#...............................................#..............................................................................#
+#...............................................#..............................................................................#
+#...............................................#..............................................................................#
+#...............................................#..............................................................................#
+#...............................................#..............................................................................#
+#...............................................#..............................................................................#
+#.........................f.....................#..................................f..............................K............#
+#...............................................#...............................................................####...........#
+#...............................................#........................P.....................................................#
+#............f..................................#....f.............G..######....m......m.......................................#
+#..............................m................#..................G.#######################...................................#
+#................m....###....####...............G..................G.#######............................................f...f..#
+#.DD...........####...###....####...###.........G..................G########................#.................##...............#
+#.DD.1.2.###^^^####^^^###^^^^####^^^###.C...P...G.#.m.m.#.^^.P.C...G########^^^^^^^^^^^^^^^^#..C...#.m.m.#..^^##^^.............#
+################################################################################################################################`,
 ];
 
 /* The same checks as level.rs, with the messages in Chinese. */
@@ -1739,7 +1892,7 @@ function parseLevel(text) {
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
   const h = lines.length, w = Math.max(0, ...lines.map(l => [...l].length));
   const grid = lines.map(l => { const a = [...l]; while (a.length < w) a.push('.'); return a; });
-  const L = { name, hint, w, h, grid, first, spawns: [null, null], key: null, door: [], mush: [], fruit: [], plates: [] };
+  const L = { name, hint, w, h, grid, first, spawns: [null, null], key: null, door: [], mush: [], fruit: [], plates: [], flags: [] };
   const errs = [];
   let hasGate = false;
   grid.forEach((row, r) => row.forEach((ch, c) => {
@@ -1751,14 +1904,21 @@ function parseLevel(text) {
     else if (ch === 'f') L.fruit.push([c, r]);
     else if (ch === 'P') L.plates.push([c, r]);
     else if (ch === 'G') hasGate = true;
-    else if (!'#.^ '.includes(ch)) errs.push(`${at}：不认识的字符 '${ch}'（只能用 # K D ^ m f P G 1 2 . 或空格）`);
+    else if (ch === 'C') L.flags.push([c, r]);
+    else if (!'#.^ '.includes(ch)) errs.push(`${at}：不认识的字符 '${ch}'（只能用 # K D ^ m f P G C 1 2 . 或空格）`);
   }));
   if (!L.spawns[0]) errs.push('没有玩家 1 的出生点（1）');
   if (!L.spawns[1]) errs.push('没有玩家 2 的出生点（2）');
   if (!L.key) errs.push('没有钥匙（K）');
   if (!L.door.length) errs.push('没有门（D）');
   if (hasGate && !L.plates.length) errs.push('有闸门（G），却没有压力板（P）来打开它');
-  if (w !== 32 || h !== 18) errs.push(`关卡是 ${w} × ${h}，必须正好 32 × 18（是不是多了空行？行尾有空格？）`);
+  // Every line as long as most of them: a stray space at a line end is reported with its line number.
+  const widths = lines.map(l => [...l].length);
+  const count = v => widths.filter(x => x === v).length;
+  const usual = widths.reduce((u, v) => (count(v) > count(u) || (count(v) === count(u) && v > u) ? v : u), 0);
+  const odd = widths.findIndex(v => v !== usual);
+  if (odd >= 0) errs.push(`第 ${odd + first} 行有 ${widths[odd]} 个字符，别的行都是 ${usual} 个（行尾有空格？多了空行？）`);
+  else if (w < 32 || w > 128 || h !== 18) errs.push(`关卡是 ${w} × ${h}：宽要在 32～128 之间（1～4 屏），高必须正好 18`);
   if (L.door.length) {
     const cs = L.door.map(d => d[0]), rs = L.door.map(d => d[1]);
     const c0 = Math.min(...cs), r0 = Math.min(...rs);
@@ -1768,7 +1928,7 @@ function parseLevel(text) {
 }
 const tileAt = (L, c, r) => (r >= L.h ? '.' : c < 0 || r < 0 || c >= L.w ? '#' : L.grid[r][c]);
 function drawLevel(g, L, o = {}) {
-  R(g, 0, 0, 512, 288, COL.BG);
+  R(g, 0, 0, L.w * 16, 288, COL.BG);
   for (let r = 0; r < L.h; r++) for (let c = 0; c < L.w; c++) {
     const ch = L.grid[r][c], x = c * 16, y = r * 16;
     if (ch === '#') wall(g, x, y, tileAt(L, c, r - 1) !== '#');
@@ -1776,6 +1936,7 @@ function drawLevel(g, L, o = {}) {
     else if (ch === 'G') (o.open ? gateOpen : gate)(g, x, y);
   }
   for (const [c, r] of L.plates) plate(g, c * 16, r * 16, !!o.open);
+  for (const [c, r] of L.flags) flag(g, c * 16, r * 16, false);
   if (L.doorBox) door(g, L.doorBox, false);
   for (const [c, r] of L.fruit) fruit(g, c * 16 + 3, r * 16 + 3);
   for (const [c, r] of L.mush) mushroom(g, c * 16 + 1, r * 16 + 6, -1);
@@ -1784,18 +1945,23 @@ function drawLevel(g, L, o = {}) {
 }
 function explorer() {
   const sel = $('#lvSel'), pre = $('#lvPre'), ta = $('#lvTa'), info = $('#lvInfo'), btnE = $('#lvEdit'), cv = $('#lvCan');
-  const p = pix(cv, 512, 288, 2);
+  const grid = $('.lvgrid'), sc = $('#lvScroll');
+  let p = pix(cv, 512, 288, 2), cols = 32;
   const DESC = {
     '#': '墙：实心，挡住人、蘑菇和钥匙', '.': '空地', ' ': '空地', '^': '尖刺：碰到下半截就“噗”',
     K: '钥匙：每关正好一把', D: '门：几个 D 摆成一块，就是一扇门', f: '果子：可以不捡',
     m: '蘑菇：一开局先往左走', 1: '玩家 1 的出生点（橙色狐狸）', 2: '玩家 2 的出生点（青色兔子）',
     P: '压力板：有人或蘑菇站上去，这一关所有闸门都打开', G: '闸门：平时是墙；有压力板被踩住时打开',
+    C: '旗子：两个人都碰到它，它就亮了。宽关卡里有人死了，两个人一起回到最近亮起的旗子',
   };
-  const CLS = { '#': 'wall', '^': 'spike', K: 'key', D: 'door', f: 'fruit', m: 'mush', 1: 'p1', 2: 'p2', P: 'plate', G: 'gate' };
+  const CLS = { '#': 'wall', '^': 'spike', K: 'key', D: 'door', f: 'fruit', m: 'mush', 1: 'p1', 2: 'p2', P: 'plate', G: 'gate', C: 'flag' };
   let idx = 0, text = LEVELS[0], parsed, hi = null, editing = false;
   LEVELS.forEach((t, i) => sel.add(new Option(`第 ${i + 1} 关 · ${t.split('\n')[0].slice(5).trim()}`, i)));
   const render = () => {
     parsed = parseLevel(text);
+    // A wide level gets a wide canvas: one screen fills the box, the rest scrolls.
+    const w = Math.min(128, Math.max(32, parsed.L.w));
+    if (w !== cols) { cols = w; p = pix(cv, w * 16, 288, 2); cv.style.width = `${w / 32 * 100}%`; grid.classList.toggle('wide', w > 32); }
     drawLevel(p.g, parsed.L);
     p.show();
     if (hi) Bx(p.ctx, hi[0] * 32, hi[1] * 32, 32, 32, '#FFD34D', 4);
@@ -1811,7 +1977,7 @@ function explorer() {
   const idle = () => {
     info.innerHTML = parsed.errs.length
       ? parsed.errs.slice(0, 4).map(e => `<div class="err">✗ ${esc(e)}</div>`).join('') + (parsed.errs.length > 4 ? `<div class="err">……还有 ${parsed.errs.length - 4} 个问题</div>` : '')
-      : (editing ? '✓ 没有问题，这一关能读进游戏。' : '把鼠标移到左边的字符或右边的地图上，看看每一格是什么。');
+      : (editing ? '✓ 没有问题，这一关能读进游戏。' : (cols > 32 ? `这一关有 ${cols / 32} 屏宽，地图可以左右滚动。把鼠标移到字符或地图上，看看每一格是什么。` : '把鼠标移到左边的字符或右边的地图上，看看每一格是什么。'));
   };
   const setHi = (c, r) => {
     $$('span.hi', pre).forEach(x => x.classList.remove('hi'));
@@ -1821,11 +1987,17 @@ function explorer() {
     const ch = parsed.L.grid[r][c];
     info.innerHTML = `第 ${r + parsed.L.first} 行，第 ${c + 1} 列：<code>${ch === ' ' ? '空格' : esc(ch)}</code>　${DESC[ch] || '不认识的字符'}<br><span class="note">这一格左上角在像素 (${c * 16}, ${r * 16})</span>`;
   };
-  pre.addEventListener('mousemove', e => { const sp = e.target.closest('span[data-c]'); if (sp) setHi(+sp.dataset.c, +sp.dataset.r); });
+  pre.addEventListener('mousemove', e => {
+    const sp = e.target.closest('span[data-c]');
+    if (!sp) return;
+    setHi(+sp.dataset.c, +sp.dataset.r);
+    const x = (+sp.dataset.c + 0.5) / cols * cv.clientWidth; // keep the lit tile in view
+    if (x < sc.scrollLeft + 20 || x > sc.scrollLeft + sc.clientWidth - 20) sc.scrollLeft = x - sc.clientWidth / 2;
+  });
   pre.addEventListener('mouseleave', () => setHi(null));
   cv.addEventListener('mousemove', e => {
     const b = cv.getBoundingClientRect();
-    setHi(Math.floor((e.clientX - b.left) / b.width * 32), Math.floor((e.clientY - b.top) / b.height * 18));
+    setHi(Math.floor((e.clientX - b.left) / b.width * cols), Math.floor((e.clientY - b.top) / b.height * 18));
   });
   cv.addEventListener('mouseleave', () => setHi(null));
   btnE.onclick = () => {
@@ -2361,16 +2533,17 @@ sceneGates();
 sounds();
 zoo();
 bars($('#lineBars'), [
-  ['sim/world.rs', 492, 0, '世界：把各种机制串起来'], ['render.rs', 390, 1, '画画'], ['main.rs', 272, 1, '窗口、按键、节拍、各个画面'],
-  ['sfx.rs', 223, 0, '算声音'], ['sim/level.rs', 215, 0, '读关卡'], ['sim/physics.rs', 145, 0, '盒子、碰撞、常量'],
+  ['sim/world.rs', 606, 0, '世界：把各种机制串起来'], ['render.rs', 411, 1, '画画'], ['main.rs', 276, 1, '窗口、按键、节拍、各个画面'],
+  ['sim/level.rs', 246, 0, '读关卡'], ['sfx.rs', 224, 0, '算声音'], ['sim/physics.rs', 147, 0, '盒子、碰撞、常量'],
   ['sim/player.rs', 97, 0, '按键变速度'], ['audio.rs', 60, 1, '放声音'], ['sim/mushroom.rs', 56, 0, '蘑菇'], ['util.rs', 22, 0, '小工具'],
 ]);
 bars($('#testBars'), [
-  ['level_solutions', 32, 1, '每关能通关 + 一个人过不去 + 弹射时机'], ['level_parse', 21, 0, '读关卡（含提示行）、各种报错'],
+  ['level_solutions', 39, 1, '每关能通关 + 一个人过不去 + 弹射时机'], ['level_parse', 24, 0, '读关卡（提示行、宽关卡、旗子）、各种报错'],
   ['items', 16, 0, '钥匙、门、果子、尖刺、重生'], ['movement', 14, 0, '跑、跳、撞墙、手感'],
   ['stacking', 15, 0, '叠罗汉、驮着走、弹射（点一下也行）、5 格和 6 格'], ['plates', 10, 0, '压力板、闸门、活板门'],
+  ['checkpoints', 9, 0, '旗子点亮、两人一起回旗子、不能靠死往前跳'], ['camera', 8, 0, '镜头跟人走、屏幕边挡人'],
   ['mushrooms', 8, 0, '巡逻、踩扁、两只蘑菇'], ['sfx', 6, 0, '声音'], ['util', 5, 0, '时间显示、放大倍数'],
-  ['shipped_levels', 4, 1, '14 个关卡文件：大小、门宽、出生点、提示长度'],
+  ['shipped_levels', 5, 1, '16 个关卡文件：大小、门宽、出生点、提示长度、旗子脚下有地'],
 ]);
 if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 </script>
