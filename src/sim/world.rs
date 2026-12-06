@@ -1,6 +1,6 @@
 //! The whole game state for one level, advanced one fixed step at a time.
 
-use super::level::{Level, Tile};
+use super::level::{Level, Tile, SCREEN_COLS};
 use super::mushroom::*;
 use super::physics::*;
 use super::player::{Player, PlayerInput};
@@ -15,6 +15,16 @@ pub struct Key {
     pub vy: f32,
     /// Used to open the door; gone.
     pub used: bool,
+}
+
+/// A checkpoint. It lights once both players have touched it, and then it is
+/// where both come back after a death in a level wider than one screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Flag {
+    pub tile: (usize, usize),
+    /// Which players have touched it so far.
+    pub touched: [bool; 2],
+    pub lit: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -37,6 +47,8 @@ pub enum Event {
     GateOpened,
     /// At least one gate cell closed this step.
     GateClosed,
+    /// Both players have now touched a flag; `x, y` is its middle.
+    CheckpointLit { x: f32, y: f32 },
     LevelComplete,
 }
 
@@ -61,6 +73,10 @@ pub struct World {
     pub gates_open: bool,
     /// (col, row) of every gate cell.
     pub gate_cells: Vec<(usize, usize)>,
+    /// Flags, in `level.checkpoints` order.
+    pub flags: Vec<Flag>,
+    /// The flag lit most recently: the respawn point in a wide level.
+    pub respawn_flag: Option<usize>,
     /// Left edge of the visible screen, in level pixels. Follows the players;
     /// always 0 in a one-screen level.
     pub camera_x: f32,
@@ -112,6 +128,7 @@ impl World {
             .flat_map(|r| (0..level.width).map(move |c| (c, r)))
             .filter(|&(c, r)| level.tile(c as i32, r as i32) == Tile::Gate)
             .collect();
+        let flags = level.checkpoints.iter().map(|&tile| Flag { tile, touched: [false; 2], lit: false }).collect();
         let mut world = World {
             level,
             players,
@@ -135,6 +152,8 @@ impl World {
             plates,
             gates_open: false,
             gate_cells,
+            flags,
+            respawn_flag: None,
             camera_x: 0.0,
             events: Vec::new(),
         };
@@ -163,6 +182,7 @@ impl World {
         self.check_hazards();
         self.update_key();
         self.collect_fruit();
+        self.touch_flags();
         self.update_gates();
         self.check_door();
         self.update_camera();
@@ -179,8 +199,9 @@ impl World {
         self.camera_x = (mid - VIEW_W / 2.0).clamp(0.0, max);
     }
 
-    /// Puff! The player respawns at their start after `RESPAWN_FRAMES`.
-    /// A key they were holding drops where they died.
+    /// Puff! After `RESPAWN_FRAMES` the player respawns at their start; in a
+    /// level wider than one screen both players go back to the last lit flag
+    /// instead (see `respawn_tick`). A key they were holding drops where they died.
     pub fn kill(&mut self, i: usize) {
         let p = &mut self.players[i];
         if !p.alive() {
@@ -203,22 +224,53 @@ impl World {
     }
 
     fn respawn_tick(&mut self) {
+        // In a wide level the players must stay on one screen, so both come
+        // back together: a dead player alone at a far flag could not be shown.
+        let together = self.level.width > SCREEN_COLS;
+        let mut bring_both = false;
         for p in &mut self.players {
             if p.dead_timer == 0 {
                 continue;
             }
             p.dead_timer -= 1;
             if p.dead_timer == 0 {
-                p.body.x = p.spawn.0;
-                p.body.y = p.spawn.1;
-                p.vx = 0.0;
-                p.vy = 0.0;
-                p.on_ground = false;
-                p.jumping = false;
-                p.lifted = false;
-                p.coyote = 0;
-                p.jump_buffer = 0;
-                p.squash = 0;
+                if together {
+                    bring_both = true;
+                } else {
+                    let at = p.spawn;
+                    place_fresh(p, at);
+                }
+            }
+        }
+        if bring_both {
+            let spots = match self.respawn_flag {
+                Some(f) => {
+                    let (c, r) = self.flags[f].tile;
+                    [spawn_in_tile((c, r), PLAYER_W, PLAYER_H), spawn_in_tile((c + 1, r), PLAYER_W, PLAYER_H)]
+                }
+                None => [self.players[0].spawn, self.players[1].spawn],
+            };
+            for (p, at) in self.players.iter_mut().zip(spots) {
+                p.dead_timer = 0;
+                place_fresh(p, at);
+            }
+        }
+    }
+
+    /// Notes who touches each flag; a flag lights once both players have.
+    fn touch_flags(&mut self) {
+        for (f, flag) in self.flags.iter_mut().enumerate() {
+            let (c, r) = flag.tile;
+            let area = Aabb::new(c as f32 * TILE, r as f32 * TILE, TILE, TILE);
+            for (i, p) in self.players.iter().enumerate() {
+                if p.alive() && p.body.overlaps(&area) {
+                    flag.touched[i] = true;
+                }
+            }
+            if !flag.lit && flag.touched == [true, true] {
+                flag.lit = true;
+                self.respawn_flag = Some(f);
+                self.events.push(Event::CheckpointLit { x: area.center_x(), y: area.center_y() });
             }
         }
     }
@@ -498,6 +550,20 @@ impl World {
             self.events.push(Event::GateClosed);
         }
     }
+}
+
+/// Puts a player at `at` (top-left), alive, standing still, with a fresh jump state.
+fn place_fresh(p: &mut Player, at: (f32, f32)) {
+    p.body.x = at.0;
+    p.body.y = at.1;
+    p.vx = 0.0;
+    p.vy = 0.0;
+    p.on_ground = false;
+    p.jumping = false;
+    p.lifted = false;
+    p.coyote = 0;
+    p.jump_buffer = 0;
+    p.squash = 0;
 }
 
 /// Stops a body that moved from `x0` at the screen edges `(left, right)`.

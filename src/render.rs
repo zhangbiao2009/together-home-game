@@ -131,7 +131,7 @@ impl Renderer {
         for e in events {
             match *e {
                 Event::Died { x, y, .. } => self.burst(x, y, &PUFF),
-                Event::FruitTaken { x, y, .. } => self.burst(x, y, &SPARKLE),
+                Event::FruitTaken { x, y, .. } | Event::CheckpointLit { x, y } => self.burst(x, y, &SPARKLE),
                 Event::MushroomStomped { x, y } => self.burst(x, y, &SPLAT),
                 Event::DoorOpened
                 | Event::KeyTaken { .. }

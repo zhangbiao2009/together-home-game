@@ -84,6 +84,7 @@ fn events_map_to_sounds() {
         (Event::GateOpened, Sfx::GateOpen),
         (Event::GateClosed, Sfx::GateClose),
         (Event::LevelComplete, Sfx::Clear),
+        (Event::CheckpointLit { x: 0.0, y: 0.0 }, Sfx::Key),
     ];
     for (e, want) in cases {
         assert_eq!(sfx_for(&e), Some(want), "{e:?}");

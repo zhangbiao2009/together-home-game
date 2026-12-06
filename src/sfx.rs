@@ -48,6 +48,7 @@ pub fn sfx_for(event: &Event) -> Option<Sfx> {
         Event::GateOpened => Sfx::GateOpen,
         Event::GateClosed => Sfx::GateClose,
         Event::LevelComplete => Sfx::Clear,
+        Event::CheckpointLit { .. } => Sfx::Key,
     })
 }
 
