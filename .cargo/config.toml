@@ -1,0 +1,5 @@
+# quad-snd (macroquad's audio) declares its browser functions as plain
+# extern "C". Newer Rust no longer turns unknown symbols into wasm imports by
+# default, so say so for the web build; audio.js provides them at load time.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=--allow-undefined"]

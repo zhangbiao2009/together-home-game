@@ -1,7 +1,9 @@
 //! Together Home: window, screens, keyboard and the fixed 60 Hz game clock.
 
+mod audio;
 mod render;
 
+use audio::Audio;
 use macroquad::prelude::*;
 use render::{Align, Renderer, Screen, DIM, GOLD, PLAYER_COLORS, TEXT, VIEW_H, VIEW_W};
 use together_home::sim::level::{parse_one_screen, Level};
@@ -38,6 +40,7 @@ struct Game {
     world: Option<World>,
     scene: Scene,
     acc: f32,
+    audio: Audio,
 }
 
 async fn load_levels() -> Result<Vec<Level>, String> {
@@ -84,6 +87,14 @@ impl Game {
     fn update(&mut self, dt: f32, r: &mut Renderer) {
         let enter = is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter);
         let restart = is_key_pressed(KeyCode::R);
+        if is_key_pressed(KeyCode::M) {
+            self.audio.toggle_mute();
+        }
+        self.step_scene(dt, enter, restart, r);
+        self.audio.flush();
+    }
+
+    fn step_scene(&mut self, dt: f32, enter: bool, restart: bool, r: &mut Renderer) {
         match self.scene {
             Scene::Title if enter => self.start_level(0, r),
             Scene::Playing if restart => self.start_level(self.current, r),
@@ -94,6 +105,7 @@ impl Game {
                 while self.acc >= DT && steps < MAX_STEPS_PER_FRAME {
                     world.step(read_inputs());
                     r.absorb(&world.events);
+                    self.audio.queue(&world.events);
                     self.acc -= DT;
                     steps += 1;
                 }
@@ -128,10 +140,10 @@ impl Game {
         }
         let s = r.present();
         match (&self.scene, &self.world) {
-            (Scene::Title, _) => draw_title(&s),
-            (Scene::Playing, Some(w)) => draw_hud(&s, w),
+            (Scene::Title, _) => draw_title(&s, self.audio.muted),
+            (Scene::Playing, Some(w)) => draw_hud(&s, w, self.audio.muted),
             (Scene::LevelClear, Some(w)) => {
-                draw_hud(&s, w);
+                draw_hud(&s, w, self.audio.muted);
                 draw_level_clear(&s, w);
             }
             (Scene::Finished, _) => draw_finished(&s),
@@ -141,19 +153,28 @@ impl Game {
     }
 }
 
-fn draw_title(s: &Screen) {
+fn sound_label(muted: bool) -> &'static str {
+    if muted {
+        "M sound off"
+    } else {
+        "M sound"
+    }
+}
+
+fn draw_title(s: &Screen, muted: bool) {
     let cx = VIEW_W / 2.0;
     s.text("TOGETHER HOME", cx, 46.0, 36.0, GOLD, Align::Center);
     s.text("Get the key. Open the door. Both of you go in.", cx, 96.0, 11.0, TEXT, Align::Center);
     s.text("P1: A / D / W", cx - 12.0, 128.0, 11.0, PLAYER_COLORS[0], Align::Right);
     s.text("P2: LEFT / RIGHT / UP", cx + 12.0, 128.0, 11.0, PLAYER_COLORS[1], Align::Left);
     s.text("Press ENTER to start", cx, 168.0, 13.0, TEXT, Align::Center);
+    s.text(sound_label(muted), VIEW_W - 6.0, VIEW_H - 11.0, 8.0, DIM, Align::Right);
 }
 
-fn draw_hud(s: &Screen, w: &World) {
+fn draw_hud(s: &Screen, w: &World, muted: bool) {
     s.text(&w.level.name, 6.0, 3.0, 10.0, TEXT, Align::Left);
     s.text(&format_time(w.elapsed_seconds()), VIEW_W - 6.0, 3.0, 10.0, TEXT, Align::Right);
-    s.text("R restart", VIEW_W - 6.0, VIEW_H - 11.0, 8.0, DIM, Align::Right);
+    s.text(&format!("R restart   {}", sound_label(muted)), VIEW_W - 6.0, VIEW_H - 11.0, 8.0, DIM, Align::Right);
 }
 
 fn draw_level_clear(s: &Screen, w: &World) {
@@ -213,7 +234,14 @@ fn debug_switches() -> Debug {
 #[macroquad::main(window_conf)]
 async fn main() {
     let mut renderer = Renderer::new();
-    let mut game = Game { levels: Vec::new(), current: 0, world: None, scene: Scene::Title, acc: 0.0 };
+    let mut game = Game {
+        levels: Vec::new(),
+        current: 0,
+        world: None,
+        scene: Scene::Title,
+        acc: 0.0,
+        audio: Audio::start(),
+    };
     match load_levels().await {
         Ok(levels) => game.levels = levels,
         Err(e) => game.scene = Scene::Error(e),

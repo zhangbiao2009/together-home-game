@@ -11,7 +11,7 @@ name = "together-home"
 path = "src/main.rs"
 
 [dependencies]
-macroquad = "0.4.16"
+macroquad = { version = "0.4.16", features = ["audio"] }
 
 [profile.dev]
 opt-level = 1
