@@ -5,11 +5,11 @@
 use macroquad::prelude::*;
 use together_home::sim::level::Tile;
 use together_home::sim::mushroom::Mushroom;
-use together_home::sim::physics::{Aabb, TILE};
-use together_home::sim::world::{Event, World};
+use together_home::sim::physics::{self, Aabb, TILE};
+use together_home::sim::world::{Event, Flag, World};
 use together_home::util::pixel_scale;
 
-pub const VIEW_W: f32 = 512.0;
+pub const VIEW_W: f32 = physics::VIEW_W;
 pub const VIEW_H: f32 = 288.0;
 
 pub const PLAYER_COLORS: [Color; 2] = [Color::from_hex(0xF28C28), Color::from_hex(0x3BB5C4)];
@@ -161,8 +161,10 @@ impl Renderer {
         }
     }
 
-    /// Starts drawing into the small picture.
-    pub fn begin(&self) {
+    /// Starts drawing into the small picture, showing the level from `cam_x`
+    /// (whole pixels, so the picture never shimmers while scrolling).
+    pub fn begin(&mut self, cam_x: f32) {
+        self.camera.target = vec2(VIEW_W / 2.0 + cam_x.round(), VIEW_H / 2.0);
         set_camera(&self.camera);
         clear_background(BG);
     }
@@ -170,8 +172,10 @@ impl Renderer {
     pub fn draw_world(&mut self, w: &World, dt: f32) {
         let t = get_time() as f32;
         let lvl = &w.level;
+        let first = (w.camera_x / TILE).floor() as i32;
+        let cols = first.max(0)..(first + VIEW_W as i32 / TILE as i32 + 2).min(lvl.width as i32);
         for row in 0..lvl.height as i32 {
-            for col in 0..lvl.width as i32 {
+            for col in cols.clone() {
                 let (x, y) = (col as f32 * TILE, row as f32 * TILE);
                 match lvl.tile(col, row) {
                     Tile::Wall => {
@@ -187,6 +191,9 @@ impl Renderer {
         }
         for (plate, &pressed) in w.plates.iter().zip(&w.plates_pressed) {
             draw_plate(plate.x - 1.0, plate.y - 13.0, pressed);
+        }
+        for f in &w.flags {
+            draw_flag(f);
         }
         draw_door(w.door, w.door_open);
         for f in w.fruits.iter().filter(|f| f.taken_by.is_none()) {
@@ -333,6 +340,20 @@ fn draw_door(d: Aabb, open: bool) {
     let (cx, cy) = (d.center_x(), d.center_y());
     draw_circle(cx, cy - 2.0, 3.0, GOLD);
     draw_rectangle(cx - 1.0, cy - 2.0, 2.0, 5.0, DOORWAY);
+}
+
+/// A flag on a pole: grey until lit, gold once lit. The two dots at its foot
+/// show who has touched it, in each player's colour.
+fn draw_flag(f: &Flag) {
+    let (x, y) = (f.tile.0 as f32 * TILE, f.tile.1 as f32 * TILE);
+    draw_rectangle(x + 3.0, y + 1.0, 1.0, 15.0, WALL_TOP);
+    let cloth = if f.lit { GOLD } else { DIM };
+    draw_rectangle(x + 4.0, y + 2.0, 8.0, 5.0, cloth);
+    draw_rectangle(x + 4.0, y + 7.0, 5.0, 1.0, cloth);
+    for (i, &touched) in f.touched.iter().enumerate() {
+        let c = if touched { PLAYER_COLORS[i] } else { WALL_DARK };
+        draw_rectangle(x + 7.0 + i as f32 * 4.0, y + 13.0, 2.0, 2.0, c);
+    }
 }
 
 fn draw_key(x: f32, y: f32) {

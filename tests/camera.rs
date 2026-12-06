@@ -24,8 +24,8 @@ fn wide(width: usize, s1: usize, s2: usize) -> String {
     rows[1][w - 4] = 'D';
     rows[1][w - 3] = 'D';
     rows[1][w - 2] = '#';
-    for c in w - 6..w - 1 {
-        rows[2][c] = '#';
+    for cell in &mut rows[2][w - 6..w - 1] {
+        *cell = '#';
     }
     rows[16][s1] = '1';
     rows[16][s2] = '2';

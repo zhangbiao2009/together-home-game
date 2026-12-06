@@ -133,7 +133,11 @@ impl Game {
     }
 
     fn draw(&self, r: &mut Renderer, dt: f32) {
-        r.begin();
+        let cam_x = match (&self.scene, &self.world) {
+            (Scene::Playing | Scene::LevelClear, Some(w)) => w.camera_x,
+            _ => 0.0,
+        };
+        r.begin(cam_x);
         match (&self.scene, &self.world) {
             (Scene::Playing | Scene::LevelClear, Some(w)) => r.draw_world(w, dt),
             _ => r.draw_title_scene(),

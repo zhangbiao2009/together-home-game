@@ -22,8 +22,8 @@ fn room(width: usize, flags: &[usize]) -> World {
     for (c, ch) in [(w - 6, '#'), (w - 5, 'K'), (w - 4, 'D'), (w - 3, 'D'), (w - 2, '#')] {
         rows[1][c] = ch;
     }
-    for c in w - 6..w - 1 {
-        rows[2][c] = '#';
+    for cell in &mut rows[2][w - 6..w - 1] {
+        *cell = '#';
     }
     rows[16][3] = '1';
     rows[16][5] = '2';
