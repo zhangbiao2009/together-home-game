@@ -127,7 +127,13 @@ impl Renderer {
                 Event::Died { x, y, .. } => self.burst(x, y, &PUFF),
                 Event::FruitTaken { x, y, .. } => self.burst(x, y, &SPARKLE),
                 Event::MushroomStomped { x, y } => self.burst(x, y, &SPLAT),
-                Event::DoorOpened | Event::KeyTaken { .. } | Event::Squashed { .. } => {}
+                Event::DoorOpened
+                | Event::KeyTaken { .. }
+                | Event::Squashed { .. }
+                | Event::Jumped { .. }
+                | Event::GateOpened
+                | Event::GateClosed
+                | Event::LevelComplete => {}
             }
         }
     }
@@ -167,7 +173,8 @@ impl Renderer {
                         draw_wall(x, y, open_above);
                     }
                     Tile::Spike => draw_spikes(x, y),
-                    Tile::Empty => {}
+                    // Drawn properly in Task 2.
+                    Tile::Gate | Tile::GateOpen | Tile::Empty => {}
                 }
             }
         }

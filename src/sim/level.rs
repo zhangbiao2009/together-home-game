@@ -6,6 +6,7 @@
 //! #K.....f...DD..#         # wall   K key   D door (draw a block, e.g. 2x2)
 //! #1.2..^^..m.DD.#         ^ spike  m mushroom  f fruit
 //! ################         1 / 2 player starts   . or space = empty
+//!                          P plate  G gate (open while any plate is pressed)
 //! ```
 
 use std::fmt;
@@ -15,6 +16,17 @@ pub enum Tile {
     Empty,
     Wall,
     Spike,
+    /// A closed gate cell: solid.
+    Gate,
+    /// An open gate cell: passable.
+    GateOpen,
+}
+
+impl Tile {
+    /// Blocks players, mushrooms and the key.
+    pub fn is_solid(self) -> bool {
+        matches!(self, Tile::Wall | Tile::Gate)
+    }
 }
 
 /// Positions are (col, row) in tiles.
@@ -30,6 +42,7 @@ pub struct Level {
     pub door: (usize, usize, usize, usize),
     pub mushrooms: Vec<(usize, usize)>,
     pub fruits: Vec<(usize, usize)>,
+    pub plates: Vec<(usize, usize)>,
 }
 
 impl Level {
@@ -98,6 +111,8 @@ pub fn parse_level(text: &str) -> Result<Level, LevelError> {
     let mut door_cells: Vec<(usize, usize)> = Vec::new();
     let mut mushrooms = Vec::new();
     let mut fruits = Vec::new();
+    let mut plates = Vec::new();
+    let mut has_gate = false;
 
     for (row, (line_no, line)) in lines.iter().enumerate() {
         for (col, ch) in line.chars().enumerate() {
@@ -125,9 +140,14 @@ pub fn parse_level(text: &str) -> Result<Level, LevelError> {
                 'D' => door_cells.push(at),
                 'm' => mushrooms.push(at),
                 'f' => fruits.push(at),
+                'P' => plates.push(at),
+                'G' => {
+                    tiles[row * width + col] = Tile::Gate;
+                    has_gate = true;
+                }
                 other => {
                     return Err(here(format!(
-                        "unknown character '{other}' (use # K D ^ m f 1 2 . or space)"
+                        "unknown character '{other}' (use # K D ^ m f P G 1 2 . or space)"
                     )))
                 }
             }
@@ -139,6 +159,9 @@ pub fn parse_level(text: &str) -> Result<Level, LevelError> {
     let key = key.ok_or_else(|| error(0, 0, "no key (K)"))?;
     if door_cells.is_empty() {
         return Err(error(0, 0, "no door (D)"));
+    }
+    if has_gate && plates.is_empty() {
+        return Err(error(0, 0, "gate (G) but no plate (P) to open it"));
     }
     let min_c = door_cells.iter().map(|c| c.0).min().unwrap();
     let max_c = door_cells.iter().map(|c| c.0).max().unwrap();
@@ -155,6 +178,7 @@ pub fn parse_level(text: &str) -> Result<Level, LevelError> {
         door: (min_c, min_r, max_c - min_c + 1, max_r - min_r + 1),
         mushrooms,
         fruits,
+        plates,
     })
 }
 

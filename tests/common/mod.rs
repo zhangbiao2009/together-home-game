@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use together_home::sim::level::{parse_level, Tile};
+use together_home::sim::level::parse_level;
 use together_home::sim::physics::{Aabb, TILE};
 use together_home::sim::player::PlayerInput;
 use together_home::sim::world::World;
@@ -47,13 +47,13 @@ pub fn settle(w: &mut World) {
     run(w, 30, [IDLE, IDLE]);
 }
 
-/// True if `b` overlaps any wall tile.
+/// True if `b` overlaps any solid tile (wall or closed gate).
 pub fn overlaps_wall(w: &World, b: Aabb) -> bool {
     let c0 = (b.x / TILE).floor() as i32;
     let c1 = ((b.right() - 0.001) / TILE).floor() as i32;
     let r0 = (b.y / TILE).floor() as i32;
     let r1 = ((b.bottom() - 0.001) / TILE).floor() as i32;
-    (r0..=r1).any(|r| (c0..=c1).any(|c| w.level.tile(c, r) == Tile::Wall))
+    (r0..=r1).any(|r| (c0..=c1).any(|c| w.level.tile(c, r).is_solid()))
 }
 
 /// True if two boxes overlap by more than a hair (touching is fine).

@@ -1,6 +1,6 @@
 //! The whole game state for one level, advanced one fixed step at a time.
 
-use super::level::Level;
+use super::level::{Level, Tile};
 use super::mushroom::*;
 use super::physics::*;
 use super::player::{Player, PlayerInput};
@@ -32,6 +32,12 @@ pub enum Event {
     DoorOpened,
     Squashed { player: usize },
     MushroomStomped { x: f32, y: f32 },
+    Jumped { player: usize },
+    /// At least one gate cell opened this step.
+    GateOpened,
+    /// At least one gate cell closed this step.
+    GateClosed,
+    LevelComplete,
 }
 
 #[derive(Clone, Debug)]
@@ -48,6 +54,13 @@ pub struct World {
     pub deaths: [u32; 2],
     pub fruit_count: [u32; 2],
     pub complete: bool,
+    /// Trigger boxes, one per plate, in `level.plates` order.
+    pub plates: Vec<Aabb>,
+    pub plates_pressed: Vec<bool>,
+    /// True while any plate is pressed: every gate cell wants to be open.
+    pub gates_open: bool,
+    /// (col, row) of every gate cell.
+    pub gate_cells: Vec<(usize, usize)>,
     /// Cleared at the start of every step.
     pub events: Vec<Event>,
 }
@@ -55,6 +68,11 @@ pub struct World {
 /// Top-left of a body of size (w, h) standing bottom-centred in tile (col, row).
 pub fn spawn_in_tile((col, row): (usize, usize), w: f32, h: f32) -> (f32, f32) {
     (col as f32 * TILE + (TILE - w) / 2.0, row as f32 * TILE + (TILE - h))
+}
+
+/// The part of a plate's tile that counts as standing on it: the bottom 3 px.
+pub fn plate_box((col, row): (usize, usize)) -> Aabb {
+    Aabb::new(col as f32 * TILE + 1.0, row as f32 * TILE + 13.0, 14.0, 3.0)
 }
 
 fn item_in_tile((col, row): (usize, usize)) -> Aabb {
@@ -86,6 +104,11 @@ impl World {
             .iter()
             .map(|&at| Mushroom::new(spawn_in_tile(at, MUSHROOM_W, MUSHROOM_H)))
             .collect();
+        let plates: Vec<Aabb> = level.plates.iter().map(|&at| plate_box(at)).collect();
+        let gate_cells = (0..level.height)
+            .flat_map(|r| (0..level.width).map(move |c| (c, r)))
+            .filter(|&(c, r)| level.tile(c as i32, r as i32) == Tile::Gate)
+            .collect();
         World {
             level,
             players,
@@ -105,6 +128,10 @@ impl World {
             deaths: [0, 0],
             fruit_count: [0, 0],
             complete: false,
+            plates_pressed: vec![false; plates.len()],
+            plates,
+            gates_open: false,
+            gate_cells,
             events: Vec::new(),
         }
     }
@@ -114,10 +141,10 @@ impl World {
     }
 
     pub fn step(&mut self, inputs: [PlayerInput; 2]) {
+        self.events.clear();
         if self.complete {
             return;
         }
-        self.events.clear();
         self.frame += 1;
         for p in &mut self.players {
             p.squash = p.squash.saturating_sub(1);
@@ -130,6 +157,7 @@ impl World {
         self.check_hazards();
         self.update_key();
         self.collect_fruit();
+        self.update_gates();
         self.check_door();
     }
 
@@ -204,7 +232,9 @@ impl World {
             if !me.alive() {
                 continue;
             }
-            me.apply_input(inputs[i]);
+            if me.apply_input(inputs[i]) {
+                events.push(Event::Jumped { player: i });
+            }
 
             // Horizontal: walls, then the partner's side; carry my rider along.
             let x0 = me.body.x;
@@ -313,6 +343,14 @@ impl World {
         }
         if self.key.holder.is_none() {
             let k = &mut self.key;
+            if !k.falling && k.body != k.spawn {
+                // A dropped key that landed starts falling again if the floor
+                // under it goes away (a trapdoor opening).
+                let mut probe = k.body;
+                if !move_y(&self.level, &mut probe, 1.0) {
+                    k.falling = true;
+                }
+            }
             if k.falling {
                 k.vy = (k.vy + GRAVITY * DT).min(MAX_FALL);
                 if move_y(&self.level, &mut k.body, k.vy * DT) {
@@ -383,6 +421,46 @@ impl World {
         };
         if self.door_open && self.players.iter().all(inside) {
             self.complete = true;
+            self.events.push(Event::LevelComplete);
+        }
+    }
+
+    /// Plates are pressed by living players and mushrooms. Any pressed plate
+    /// opens every gate cell; a cell closes again only once nothing (player,
+    /// mushroom or dropped key) is inside it.
+    fn update_gates(&mut self) {
+        if self.gate_cells.is_empty() && self.plates.is_empty() {
+            return;
+        }
+        let mut bodies: Vec<Aabb> = self.players.iter().filter(|p| p.alive()).map(|p| p.body).collect();
+        bodies.extend(self.mushrooms.iter().filter(|m| m.alive()).map(|m| m.body));
+        for (pressed, plate) in self.plates_pressed.iter_mut().zip(&self.plates) {
+            *pressed = bodies.iter().any(|b| b.overlaps(plate));
+        }
+        self.gates_open = self.plates_pressed.iter().any(|&p| p);
+        if !self.key.used && self.key.holder.is_none() {
+            bodies.push(self.key.body);
+        }
+        let (mut opened, mut closed) = (false, false);
+        let width = self.level.width;
+        for &(c, r) in &self.gate_cells {
+            let tile = &mut self.level.tiles[r * width + c];
+            if self.gates_open && *tile == Tile::Gate {
+                *tile = Tile::GateOpen;
+                opened = true;
+            } else if !self.gates_open && *tile == Tile::GateOpen {
+                let cell = Aabb::new(c as f32 * TILE, r as f32 * TILE, TILE, TILE);
+                if !bodies.iter().any(|b| b.overlaps(&cell)) {
+                    *tile = Tile::Gate;
+                    closed = true;
+                }
+            }
+        }
+        if opened {
+            self.events.push(Event::GateOpened);
+        }
+        if closed {
+            self.events.push(Event::GateClosed);
         }
     }
 }

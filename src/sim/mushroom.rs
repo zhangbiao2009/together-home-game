@@ -1,6 +1,6 @@
 //! Slow walking mushrooms: stomp them from above, don't touch them from the side.
 
-use super::level::{Level, Tile};
+use super::level::Level;
 use super::physics::*;
 
 pub const MUSHROOM_W: f32 = 14.0;
@@ -48,7 +48,7 @@ impl Mushroom {
             let probe_x = if self.dir > 0.0 { self.body.right() + 1.0 } else { self.body.x - 1.0 };
             let col = (probe_x / TILE).floor() as i32;
             let row = ((self.body.bottom() + 1.0) / TILE).floor() as i32;
-            if level.tile(col, row) != Tile::Wall {
+            if !level.tile(col, row).is_solid() {
                 self.dir = -self.dir;
             }
         }

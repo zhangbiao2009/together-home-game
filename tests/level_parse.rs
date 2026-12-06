@@ -85,6 +85,7 @@ fn unknown_char_reports_line_and_column() {
     assert_eq!((e.line, e.col), (2, 3));
     assert!(e.to_string().contains("'X'"), "{e}");
     assert!(e.to_string().starts_with("line 2, column 3: "), "{e}");
+    assert!(e.to_string().contains("(use # K D ^ m f P G 1 2 . or space)"), "{e}");
 }
 
 #[test]
@@ -159,4 +160,29 @@ fn one_screen_level_rejects_too_narrow() {
     let rows: Vec<String> = screen_rows().into_iter().map(|r| r[..31].to_string()).collect();
     let e = parse_one_screen(&rows.join("\n")).unwrap_err();
     assert_eq!(e.to_string(), "level is 31 x 18, must be 32 x 18 (extra blank line? spaces at line ends?)");
+}
+
+#[test]
+fn parses_plates_and_gates() {
+    let l = parse_level("#######\n#K.G.DD\n#1PG2DD\n#######").unwrap();
+    assert_eq!(l.plates, vec![(2, 2)]);
+    assert_eq!(l.tile(3, 1), Tile::Gate);
+    assert_eq!(l.tile(3, 2), Tile::Gate);
+    assert!(Tile::Gate.is_solid());
+    assert!(Tile::Wall.is_solid());
+    assert!(!Tile::GateOpen.is_solid());
+    assert!(!Tile::Spike.is_solid());
+    assert!(!Tile::Empty.is_solid());
+}
+
+#[test]
+fn gate_without_plate_is_an_error() {
+    let e = parse_level("#######\n#K.G.DD\n#1.G2DD\n#######").unwrap_err();
+    assert_eq!(e.to_string(), "gate (G) but no plate (P) to open it");
+}
+
+#[test]
+fn plate_without_gate_is_fine() {
+    let l = parse_level("#######\n#K...DD\n#1P.2DD\n#######").unwrap();
+    assert_eq!(l.plates.len(), 1);
 }

@@ -55,7 +55,8 @@ impl Player {
 
     /// Turns this step's input into velocities: run, coyote time, jump buffer,
     /// jump, short-hop cut, gravity. Uses `on_ground` from the previous step.
-    pub fn apply_input(&mut self, input: PlayerInput) {
+    /// Returns true when a jump starts this step.
+    pub fn apply_input(&mut self, input: PlayerInput) -> bool {
         let pressed = input.jump && !self.prev_jump;
         self.prev_jump = input.jump;
 
@@ -69,7 +70,8 @@ impl Player {
         self.jump_buffer =
             if pressed { JUMP_BUFFER_FRAMES } else { self.jump_buffer.saturating_sub(1) };
 
-        if self.jump_buffer > 0 && self.coyote > 0 {
+        let jumped = self.jump_buffer > 0 && self.coyote > 0;
+        if jumped {
             self.vy = -JUMP_VELOCITY;
             self.jump_buffer = 0;
             self.coyote = 0;
@@ -84,5 +86,6 @@ impl Player {
             self.jumping = false;
         }
         self.vy = (self.vy + GRAVITY * DT).min(MAX_FALL);
+        jumped
     }
 }

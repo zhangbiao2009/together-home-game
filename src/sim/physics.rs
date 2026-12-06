@@ -59,7 +59,7 @@ fn tile_index(v: f32) -> i32 {
 }
 
 fn is_wall(level: &Level, col: i32, row: i32) -> bool {
-    level.tile(col, row) == Tile::Wall
+    level.tile(col, row).is_solid()
 }
 
 /// Moves `b` horizontally by `dx`, stopping flush against a wall. Returns true if blocked.
