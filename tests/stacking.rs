@@ -204,3 +204,59 @@ fn respawn_overlap_ghosts_until_separated() {
     run(&mut w, 60, p0(left()));
     assert_eq!(w.players[0].body.x, p1.right());
 }
+
+// Tall rooms for the "how high can two players get" facts in README.md.
+// Floor top is y = 160; the wall starts at x = 128.
+const WALL_5: &str = "\
+#..............#
+#..............#
+#..............#
+#..............#
+#..........KDD.#
+#.......########
+#.......########
+#.......########
+#.......########
+#1.2....########
+################";
+
+const WALL_6: &str = "\
+#..............#
+#..............#
+#..............#
+#..........KDD.#
+#.......########
+#.......########
+#.......########
+#.......########
+#.......########
+#1.2....########
+################";
+
+/// Carrier (player 1) stands against the wall with player 0 on its head.
+/// The carrier jumps; the rider holds right and presses jump `k` frames
+/// later. Returns true if the rider ends up standing on the wall's top.
+fn mid_air_double_climb(map: &str, k: u32, wall_top: f32) -> bool {
+    const TALL_FLOOR: f32 = 160.0;
+    let mut w = world_from(map);
+    place(&mut w, 1, 128.0 - 12.0, TALL_FLOOR - PLAYER_H);
+    place(&mut w, 0, 128.0 - 12.0, TALL_FLOOR - 2.0 * PLAYER_H);
+    run(&mut w, 5, [IDLE, IDLE]);
+    for t in 0..120 {
+        let rider = if t >= k { jump_right() } else { right() };
+        w.step([rider, jump()]);
+    }
+    w.players[0].on_ground && (w.players[0].body.bottom() - wall_top).abs() < 0.05
+}
+
+#[test]
+fn two_players_can_climb_a_five_tile_wall() {
+    let wins: Vec<u32> = (0..60).filter(|&k| mid_air_double_climb(WALL_5, k, 80.0)).collect();
+    assert!(!wins.is_empty(), "no rider jump timing got up 5 tiles");
+}
+
+#[test]
+fn two_players_cannot_climb_a_six_tile_wall() {
+    let wins: Vec<u32> = (0..60).filter(|&k| mid_air_double_climb(WALL_6, k, 64.0)).collect();
+    assert!(wins.is_empty(), "rider got up 6 tiles with jump at frames {wins:?}");
+}
