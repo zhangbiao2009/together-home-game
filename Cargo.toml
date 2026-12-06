@@ -1,0 +1,21 @@
+[package]
+name = "together-home"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "together-home"
+path = "src/main.rs"
+
+[dependencies]
+macroquad = "0.4.16"
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = true
