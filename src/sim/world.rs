@@ -302,13 +302,16 @@ impl World {
     /// Falling onto a mushroom from above stomps it and bounces you up;
     /// any other touch is a puff.
     fn mushroom_contacts(&mut self, prev_bottoms: [f32; 2]) {
+        // Judge stomps by how each player was moving before any bounce this
+        // step, so landing on two mushrooms at once squashes both.
+        let falling = self.players.each_ref().map(|p| p.vy > 0.0);
         let mut to_kill = Vec::new();
         for m in self.mushrooms.iter_mut().filter(|m| m.alive()) {
             for (i, p) in self.players.iter_mut().enumerate() {
                 if !p.alive() || !p.body.overlaps(&m.body) {
                     continue;
                 }
-                if p.vy > 0.0 && prev_bottoms[i] <= m.body.y + 2.0 {
+                if falling[i] && prev_bottoms[i] <= m.body.y + 2.0 {
                     m.squashed = MUSHROOM_SQUASH_FRAMES;
                     p.vy = -STOMP_BOUNCE;
                     p.on_ground = false;

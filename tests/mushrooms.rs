@@ -144,3 +144,32 @@ fn key_holder_touching_mushroom_drops_key() {
     assert_eq!(w.key.holder, None);
     assert!(!w.key.used);
 }
+
+// Two mushrooms side by side (cols 10 and 11), 2 px apart.
+const TWO_MUSHROOMS: &str = "\
+####################
+#.............#KDD.#
+#.............######
+#..................#
+#2.1......mm.......#
+####################";
+
+#[test]
+fn landing_on_two_mushrooms_at_once_stomps_both() {
+    let mut w = world_from(TWO_MUSHROOMS);
+    let (a, b) = (w.mushrooms[0].body, w.mushrooms[1].body);
+    // Player 0 straddles the gap, just above both caps, falling.
+    let gap = (a.right() + b.x) / 2.0;
+    place(&mut w, 0, gap - 6.0, a.y - together_home::sim::physics::PLAYER_H - 1.0);
+    w.players[0].vy = 120.0;
+    let (mut died, mut stomps) = (false, 0);
+    for _ in 0..3 {
+        w.step([IDLE, IDLE]);
+        died |= w.events.iter().any(|e| matches!(e, Event::Died { .. }));
+        stomps += w.events.iter().filter(|e| matches!(e, Event::MushroomStomped { .. })).count();
+    }
+    assert!(!died, "stomping two mushrooms at once killed the player");
+    assert_eq!(stomps, 2);
+    assert!(w.mushrooms.iter().all(|m| m.squashed > 0), "both mushrooms should be squashed");
+    assert!(w.players[0].vy < 0.0, "player should bounce");
+}
