@@ -32,6 +32,12 @@ const CAP: Color = Color::from_hex(0xD94141);
 const STEM: Color = Color::from_hex(0xF2DEB8);
 const EYE: Color = Color::from_hex(0xFFFFFF);
 const PUPIL: Color = Color::from_hex(0x1A1A1A);
+const BARS: Color = Color::from_hex(0xAEB8C2);
+const BARS_DARK: Color = Color::from_hex(0x6E7A86);
+const PLATE_BASE: Color = Color::from_hex(0x3A4652);
+const PLATE_UP: Color = Color::from_hex(0xD9534F);
+const PLATE_UP_TOP: Color = Color::from_hex(0xF08A80);
+const PLATE_DOWN: Color = Color::from_hex(0x6CD47E);
 
 pub enum Align {
     Left,
@@ -173,10 +179,14 @@ impl Renderer {
                         draw_wall(x, y, open_above);
                     }
                     Tile::Spike => draw_spikes(x, y),
-                    // Drawn properly in Task 2.
-                    Tile::Gate | Tile::GateOpen | Tile::Empty => {}
+                    Tile::Gate => draw_gate(x, y),
+                    Tile::GateOpen => draw_gate_open(x, y),
+                    Tile::Empty => {}
                 }
             }
+        }
+        for (plate, &pressed) in w.plates.iter().zip(&w.plates_pressed) {
+            draw_plate(plate.x - 1.0, plate.y - 13.0, pressed);
         }
         draw_door(w.door, w.door_open);
         for f in w.fruits.iter().filter(|f| f.taken_by.is_none()) {
@@ -261,6 +271,38 @@ fn draw_wall(x: f32, y: f32, open_above: bool) {
     draw_rectangle(x + TILE - 1.0, y, 1.0, TILE, WALL_DARK);
     if open_above {
         draw_rectangle(x, y, TILE, 2.0, WALL_TOP);
+    }
+}
+
+/// A closed gate cell: steel bars with crossbars.
+fn draw_gate(x: f32, y: f32) {
+    draw_rectangle(x, y + 2.0, TILE, 2.0, BARS_DARK);
+    draw_rectangle(x, y + 11.0, TILE, 2.0, BARS_DARK);
+    for k in 0..3 {
+        let bx = x + 2.0 + k as f32 * 5.0;
+        draw_rectangle(bx, y, 2.0, TILE, BARS);
+        draw_rectangle(bx + 1.0, y, 1.0, TILE, BARS_DARK);
+    }
+}
+
+/// An open gate cell: just a faint outline so players can see where it is.
+fn draw_gate_open(x: f32, y: f32) {
+    let c = Color::new(BARS.r, BARS.g, BARS.b, 0.22);
+    draw_rectangle(x, y, TILE, 1.0, c);
+    draw_rectangle(x, y + TILE - 1.0, TILE, 1.0, c);
+    draw_rectangle(x, y + 1.0, 1.0, TILE - 2.0, c);
+    draw_rectangle(x + TILE - 1.0, y + 1.0, 1.0, TILE - 2.0, c);
+}
+
+/// A plate in the tile at (x, y): a red button that sinks and turns green
+/// while something stands on it.
+fn draw_plate(x: f32, y: f32, pressed: bool) {
+    draw_rectangle(x, y + TILE - 1.0, TILE, 1.0, PLATE_BASE);
+    if pressed {
+        draw_rectangle(x + 1.0, y + TILE - 3.0, TILE - 2.0, 2.0, PLATE_DOWN);
+    } else {
+        draw_rectangle(x + 2.0, y + TILE - 4.0, TILE - 4.0, 3.0, PLATE_UP);
+        draw_rectangle(x + 3.0, y + TILE - 4.0, TILE - 6.0, 1.0, PLATE_UP_TOP);
     }
 }
 
