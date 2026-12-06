@@ -227,8 +227,8 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
       <p>这一页写给<strong>没做过游戏、但会写程序</strong>的人。前半讲“为什么这样设计”，后半讲“代码是怎么做到的”。不少图是<em>能动手玩的</em>：拖滑块、改关卡、听声音。</p>
       <div class="stats">
         <div class="stat"><b>14</b><span>个关卡</span></div>
-        <div class="stat"><b>~1960</b><span>行游戏代码（Rust）</span></div>
-        <div class="stat"><b>128</b><span>个自动测试，0.05 秒跑完</span></div>
+        <div class="stat"><b>~1980</b><span>行游戏代码（Rust）</span></div>
+        <div class="stat"><b>131</b><span>个自动测试，0.05 秒跑完</span></div>
         <div class="stat"><b>0</b><span>张图片素材：全是代码画的方块</span></div>
         <div class="stat"><b>0</b><span>个声音文件：全是代码算出来的</span></div>
         <div class="stat"><b>60</b><span>步/秒，固定节拍</span></div>
@@ -378,7 +378,7 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
   <text x="540" y="258" text-anchor="middle" font-size="13" class="dim">事件变成声音</text>
   <rect class="bx2" x="680" y="206" width="150" height="70"/>
   <text x="755" y="234" text-anchor="middle" font-size="15" font-weight="700" class="mono">tests/</text>
-  <text x="755" y="258" text-anchor="middle" font-size="13" class="dim">128 个测试</text>
+  <text x="755" y="258" text-anchor="middle" font-size="13" class="dim">131 个测试</text>
   <path class="ar" d="M480 132V170H275V202"/>
   <path class="ar" d="M540 132V202"/>
   <path class="arg" d="M755 206V136"/>
@@ -391,7 +391,7 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
 <p>外面那一半（<code>main.rs</code>、<code>render.rs</code>、<code>audio.rs</code>）用 <a href="https://macroquad.rs/">macroquad</a> 这个 Rust 小游戏库开窗口、读键盘、画方块、放声音。</p>
 <div class="box why"><span class="tag">为什么这样分</span>
   <ol>
-    <li><strong>好测试。</strong>测试代码直接调用 <code>World::step</code>，不用开窗口，一眨眼就能“玩”几万步。128 个测试 0.05 秒跑完。</li>
+    <li><strong>好测试。</strong>测试代码直接调用 <code>World::step</code>，不用开窗口，一眨眼就能“玩”几万步。131 个测试 0.05 秒跑完。</li>
     <li><strong>结果固定。</strong>sim 里没有随机数，也不受电脑快慢影响。同样的按键顺序，每次得到完全一样的结果。所以测试里写好的“按键剧本”每次都能原样重演。</li>
     <li><strong>网页版和桌面版用的是同一份规则代码。</strong></li>
   </ol>
@@ -530,6 +530,7 @@ for (row, (line_no, line)) in lines.iter().enumerate() {
   <tr><td><code>MAX_FALL</code></td><td class="c">360</td><td>往下掉最快每秒 360 像素，不会越掉越快没有上限</td></tr>
   <tr><td><code>COYOTE_FRAMES</code></td><td class="c">6</td><td>“土狼时间”：走出平台边缘后还能起跳的帧数</td></tr>
   <tr><td><code>JUMP_BUFFER_FRAMES</code></td><td class="c">6</td><td>“跳跃缓冲”：落地前提前按跳也算数的帧数</td></tr>
+  <tr><td><code>LAUNCH_BUFFER_FRAMES</code></td><td class="c">14</td><td>被队友往上顶的时候，提前按跳能记住的帧数（让弹射好按一点）</td></tr>
 </table></div>
 <div class="box why"><span class="tag">小知识</span>
   <p>中学物理的公式算出来的最高点是 240² ÷ (2 × 700) ≈ <strong>41.1</strong> 像素，游戏里实际是 <strong>39.17</strong>。差别在于游戏不是连续运动，而是一步一步跳着算的，每步都先减速度再移动，所以每步都少走了一点。这也说明，关卡要靠的这类数字<strong>得让代码真跑一遍</strong>，不能只靠公式算。</p>
@@ -560,13 +561,18 @@ for (row, (line_no, line)) in lines.iter().enumerate() {
   <p>切到“弹射”，看柱状图：兔子按跳的时机不同，结果差别很大。</p>
   <ul>
     <li><strong>第 0～4 帧就按</strong>：兔子刚被顶离狐狸的头，还在“土狼时间”里，马上就跳起来了。但起跳的位置还很低，只到 57～70 像素。</li>
-    <li><strong>第 5～14 帧按</strong>：兔子在空中，土狼时间已经过了。这次按键先存进“跳跃缓冲”，可缓冲只有 6 帧，没等到兔子落脚就过期了。结果<strong>根本没跳</strong>，只是被狐狸顶到 53 像素。</li>
-    <li><strong>第 15～20 帧按</strong>：缓冲还没过期，狐狸就到了最高点，开始往下落，兔子在这一刻“落”到了它头上。缓冲里的那次跳马上生效，兔子从<strong>最高点</strong>再起跳：39 + 14 + 39 ≈ <strong>92</strong> 像素，够上 5 格。</li>
-    <li><strong>第 21～26 帧按</strong>：兔子刚在最高点落过脚，还在土狼时间里，跳得几乎一样高。</li>
-    <li><strong>第 27 帧以后</strong>：土狼时间和缓冲都过期了，没跳成。</li>
+    <li><strong>第 5、6 帧按</strong>：兔子在空中，土狼时间刚过。这次按键先存进“跳跃缓冲”，可还没等到最高点就过期了。结果<strong>根本没跳</strong>，只是被狐狸顶到 53 像素。</li>
+    <li><strong>第 7～20 帧按</strong>：兔子正被狐狸往上顶。这时按的跳会被记住 <strong>14 帧</strong>（平时只记 6 帧），一直记到狐狸到了最高点、开始往下落，兔子在这一刻“落”到了它头上。缓冲里的那次跳马上生效，兔子从<strong>最高点</strong>再起跳：39 + 14 + 39 ≈ <strong>92</strong> 像素，够上 5 格。</li>
+    <li><strong>第 21～26 帧按</strong>：兔子刚在最高点落过脚，还在土狼时间里，跳得几乎一样高（89～92 像素）。</li>
+    <li><strong>第 27 帧以后</strong>：狐狸已经往下掉了，土狼时间也过了，没跳成。</li>
   </ul>
   <p>代码里<strong>没有任何一行专门写“在最高点二段跳”</strong>。它是“身体是实心的”、“土狼时间”、“跳跃缓冲”这几条简单规则凑在一起自然出现的。所以设计关卡时，要靠测试把它真实跑出来量一量，不能光靠想。</p>
-  <p>第 10～14 关就是照着这张图设计的：要去的地方<strong>正好 5 格（80 像素）</strong>高。叠罗汉（53）和两人差不多同时按（最多 70）都够不着，只有在最高点附近按才上得去。在第 10 关实测是狐狸按跳后的<strong>第 16～27 帧</strong>，也就是 0.27～0.45 秒之间、大约 0.2 秒宽的窗口。测试 <code>level_10_key_needs_a_launch_at_the_top</code> 把每一种时机都试了一遍，确认早按一定上不去。</p>
+  <p>第 10～14 关就是照着这张图设计的：要去的地方<strong>正好 5 格（80 像素）</strong>高。叠罗汉（53）和两人差不多同时按（最多 70）都够不着，得等一下再按才上得去。在第 10 关实测是狐狸按跳后的<strong>第 8～27 帧</strong>，也就是 0.13～0.45 秒之间、大约 1/3 秒宽的窗口。测试 <code>level_10_key_needs_a_launch_at_the_top</code> 把每一种时机都试了一遍，确认窗口够宽，而和队友同时按一定上不去。</p>
+</div>
+<div class="box story"><span class="tag">试玩反馈：弹射太难了</span>
+  <p>第 10～14 关刚做好时，规则和现在不一样：被顶起来时按的跳也只记 6 帧，窗口只有第 16～27 帧（0.2 秒）；而且两个人都得<strong>按住</strong>跳跃键不放。实际在一个键盘上一玩，很难配合。小孩跳的时候习惯点一下就松手，可下面的人只要按不满 0.3 秒，跳跃就被下面讲的“短按小跳”砍掉一半，上面的人怎么按都上不去。</p>
+  <p>先用模拟把原因量清楚：各种按法分别能跳多高。然后改了三处：① 驮着人起跳一定是满跳；② 从队友头上弹射出去也一定是满跳；③ 被队友往上顶的时候，按下的跳记 14 帧（<code>LAUNCH_BUFFER_FRAMES</code>）。改完以后点一下就行，窗口也从 0.2 秒放宽到 1/3 秒。最高还是 92 像素，6 格照样上不去，所以关卡一格都不用改。</p>
+  <p>动手之前先写了三个测试，并确认它们在旧规则下<strong>失败</strong>：“点一下和按住弹射效果一样”、“窗口至少 20 帧，但和队友同时按不行”，以及“站着不动的队友头上还能小跳”（保护旧手感）。再改代码，让它们通过。</p>
 </div>
 
 <h3 id="feel"><span class="no">2.5</span>手感的三个小把戏</h3>
@@ -578,7 +584,7 @@ for (row, (line_no, line)) in lines.iter().enumerate() {
 <p>反过来，人在快落地时也常常<strong>提前</strong>一点按跳。游戏把这次按键记住 6 帧，只要在这期间落了地，就马上起跳。</p>
 <div id="bufferViz"></div>
 <h4>③ 短按小跳</h4>
-<p>人还在往上升的时候就<strong>松开</strong>跳跃键，向上的速度会立刻砍掉一半，所以轻点一下是小跳，按住不放是大跳。玩家用按键的长短就能控制跳多高。</p>
+<p>人还在往上升的时候就<strong>松开</strong>跳跃键，向上的速度会立刻砍掉一半，所以轻点一下是小跳，按住不放是大跳。玩家用按键的长短就能控制跳多高。弹射是例外：驮着人起跳、从队友头上弹射出去，都一定是满跳，不用两个人比谁按得久（见上面的“试玩反馈”）。</p>
 <figure>
   <div id="hopPlot"></div>
   <figcaption>按住跳跃键 3 帧、10 帧、30 帧，跳出来的高度分别是 <b>17.50</b>、<b>31.53</b>、<b>39.17</b> 像素（用上面的实验室算的，和游戏一致）。</figcaption>
@@ -594,15 +600,17 @@ pub fn apply_input(&mut self, input: PlayerInput) -> bool {
 
     // 土狼时间：站在地上就充满 6，离地后每步减 1
     self.coyote = if self.on_ground { COYOTE_FRAMES } else { self.coyote.saturating_sub(1) };
-    // 跳跃缓冲：刚按下就充满 6，之后每步减 1
-    self.jump_buffer = if pressed { JUMP_BUFFER_FRAMES } else { self.jump_buffer.saturating_sub(1) };
+    // 跳跃缓冲：刚按下就充满（平时 6；被队友往上顶时 14），之后每步减 1
+    let buffer = if self.lifted { LAUNCH_BUFFER_FRAMES } else { JUMP_BUFFER_FRAMES };
+    self.jump_buffer = if pressed { buffer } else { self.jump_buffer.saturating_sub(1) };
 
     let jumped = self.jump_buffer > 0 && self.coyote > 0;   // 两个都没过期 → 跳！
     if jumped {
         self.vy = -JUMP_VELOCITY;
         self.jump_buffer = 0;
         self.coyote = 0;
-        self.jumping = true;
+        self.jumping = !self.lifted;   // 弹射出去的跳，松手也不会变小
+        self.lifted = false;
         self.on_ground = false;
     }
     if self.jumping && !input.jump && self.vy < 0.0 {  // 上升中松手 → 小跳
@@ -614,7 +622,7 @@ pub fn apply_input(&mut self, input: PlayerInput) -> bool {
     jumped
 }
 </script>
-<p>注意，土狼时间和跳跃缓冲其实用的是<strong>同一个判断</strong>：“最近 6 帧内按过跳”并且“最近 6 帧内站在地上过”，两个同时成立就起跳。前者照顾按早了的情况，后者照顾按晚了的情况。</p>
+<p>注意，土狼时间和跳跃缓冲其实用的是<strong>同一个判断</strong>：“最近 6 帧内按过跳”并且“最近 6 帧内站在地上过”，两个同时成立就起跳。前者照顾按早了的情况，后者照顾按晚了的情况。被队友顶起来的时候，“按过跳”放宽到最近 14 帧，弹射就好按多了。</p>
 
 <h3 id="collide"><span class="no">2.6</span>碰撞：盒子撞墙</h3>
 <p class="lead">人、蘑菇、钥匙在规则里都只是一个长方形盒子。移动时先横着走，撞墙就贴着墙停下；再竖着走，撞到了也贴着停下。</p>
@@ -698,6 +706,7 @@ if solid && penetrates(&me.body, &other.body) {         // 再和队友比
         } else {
             other.vy = other.vy.min(vy);                 // 弹射：他拿到我的上升速度
             other.on_ground = false;
+            other.lifted = true;                         // 记下他是被顶起来的：按跳记得更久
         }
     }
 }
@@ -1044,7 +1053,7 @@ cp -r levels dist/levels
   <p>游戏通常靠人一遍一遍地玩来找问题。这个项目把大部分“玩”交给了电脑：规则那一半是纯计算，电脑一秒钟能替人玩上几万步。</p>
 </section>
 
-<h3 id="tests"><span class="no">3.1</span>128 个测试，0.05 秒跑完</h3>
+<h3 id="tests"><span class="no">3.1</span>131 个测试，0.05 秒跑完</h3>
 <p class="lead">每改一处规则，都手动把 14 关重玩一遍是做不到的。运行 <code>cargo test</code>，电脑会在一眨眼间把检查全做一遍。</p>
 <p>测试就是一小段程序：搭一个小世界，按几下键，检查结果对不对。比如这个，检查一个人的跳跃高度在 2 格和 3 格之间：</p>
 <script type="text/plain" class="code" data-title="tests/movement.rs">
@@ -1056,7 +1065,7 @@ fn jump_height_is_between_two_and_three_tiles() {
 </script>
 <p>如果哪天有人改了重力或者起跳速度，让人能一下跳上 3 格，这个测试就会失败，并告诉你实际跳了多高。</p>
 <div id="testBars" class="bars"></div>
-<p class="note">128 个测试分布在 10 个文件里。<span style="color:var(--p1)">■</span> 是“整关”测试，用的是真实的关卡文件。</p>
+<p class="note">131 个测试分布在 10 个文件里。<span style="color:var(--p1)">■</span> 是“整关”测试，用的是真实的关卡文件。</p>
 
 <h3 id="bots"><span class="no">3.2</span>机器人玩家：证明每一关都能通关</h3>
 <p class="lead">每一关都有一个“机器人”，照着写好的剧本把这一关打一遍。打不通，测试就失败。</p>
@@ -1134,25 +1143,24 @@ fn solo_never_gets_key(file: &str, park: (f32, f32), spots: &[(f32, f32)], dir: 
 <p>把 <code>physics.rs</code> 里的 <code>JUMP_VELOCITY</code> 从 240 改大，再跑 <code>cargo test</code>。下面是真实的运行结果：</p>
 <div class="tw"><table>
   <tr><th>起跳速度</th><th>失败的测试</th><th>说明了什么</th></tr>
-  <tr><td class="c">240</td><td>无，128 个全部通过</td><td>现在的设计</td></tr>
+  <tr><td class="c">240</td><td>无，131 个全部通过</td><td>现在的设计</td></tr>
   <tr><td class="c">260</td><td>
     <code>two_players_cannot_climb_a_six_tile_wall</code><br>
-    <code>level_10_can_be_finished</code><br>
-    <code>level_12_can_be_finished</code><br>
-    <code>level_13_can_be_finished</code><br>
-    <code>level_14_can_be_finished</code></td>
-    <td>弹射能上 6 格了，关卡的“尺子”变了；第 10～14 关的机器人剧本也乱了，因为起跳点和落点都是按 240 算好的（比如第 12 关要落在一格宽的柱子上）</td></tr>
+    <code>level_12_can_be_finished</code></td>
+    <td>弹射能上 6 格了，关卡的“尺子”变了；第 12 关的机器人剧本也乱了，因为要落在一格宽的柱子上，落点是按 240 算好的。（弹射放宽之前，第 10、13、14 关的剧本在这里也会失败；窗口宽了，容错也跟着变大了。）</td></tr>
   <tr><td class="c">280</td><td>
     <code>jump_height_is_between_two_and_three_tiles</code><br>
     <code>cannot_reach_three_tile_ledge_alone</code><br>
     <code>two_players_cannot_climb_a_six_tile_wall</code><br>
+    <code>launch_window_is_wide_but_needs_a_wait</code><br>
     <code>level_2_key_needs_two_players</code><br>
     <code>level_5_key_needs_two_players</code><br>
     <code>level_8_key_needs_two_players</code><br>
     <code>level_9_key_needs_two_players</code><br>
     <code>level_5_can_be_finished</code><br>
-    <code>level_10_can_be_finished</code> ～ <code>level_14_can_be_finished</code>（5 个）</td>
-    <td>一个人就能跳上 3 格，第 2、5、8、9 关都不需要队友了；第 5 关和第 10～14 关的机器人剧本也不灵了，因为跳的距离变了</td></tr>
+    <code>level_12_can_be_finished</code><br>
+    <code>level_14_can_be_finished</code></td>
+    <td>一个人就能跳上 3 格，第 2、5、8、9 关都不需要队友了；弹射的时机也变了；第 5、12、14 关的机器人剧本也不灵了，因为跳的距离变了</td></tr>
 </table></div>
 <p>只改了一个数字，测试就准确指出了哪几关被“玩坏”了。这就是为什么要花力气写这些测试。</p>
 
@@ -1165,7 +1173,7 @@ fn solo_never_gets_key(file: &str, park: (f32, f32), spots: &[(f32, f32)], dir: 
   <li><strong>审查</strong>：全部做完后，由一个全新的审查者（另一个 AI 助手，没看过写代码的过程）通读所有改动、挑毛病。重要的问题当场修，小问题记下来留着以后处理。</li>
   <li><strong>合并、推送</strong>。</li>
 </ol>
-<p>下面是真实的提交记录（前两版在同一天晚上，第三版在第二天下午）：</p>
+<p>下面是真实的提交记录（前两版在同一天晚上，第三、四版在第二天下午）：</p>
 <ul class="tl">
   <li class="big"><time>20:39</time>第一版设计文档</li>
   <li><time>20:45</time>第一版实现计划</li>
@@ -1189,6 +1197,7 @@ fn solo_never_gets_key(file: &str, park: (f32, f32), spots: &[(f32, f32)], dir: 
   <li><time>22:45</time>第 7～9 关</li>
   <li><time>22:47</time>第二版 README</li>
   <li class="big"><time>次日 14:10</time>第三版：关卡提示行 + 第 10～14 关（必须弹射）</li>
+  <li class="big"><time>次日 14:29</time>第四版：试玩反馈“弹射太难”，点一下就行，时机窗口放宽到 1/3 秒</li>
 </ul>
 <p>可以看出节奏：每次提交只做一件事，每件事都带着测试。关卡花的时间最长（第 4～9 关用了半个多小时），因为每一关都要配“能通关”和“一个人过不去”两种测试，有好几次是测试先发现了关卡的问题。比如有一处台子突出来会撞头，有一处起跳点只有一格宽，都是改了关卡才通过的。</p>
 
@@ -1860,15 +1869,15 @@ function moveY(b, dy) {
   }
   return false;
 }
-const newP = col => ({ b: { x: f32(col * 16 + 2), y: f32(16 * 16 + 2), w: 12, h: 14 }, vx: 0, vy: 0, on: false, prev: false, coy: 0, buf: 0, jumping: false });
+const newP = col => ({ b: { x: f32(col * 16 + 2), y: f32(16 * 16 + 2), w: 12, h: 14 }, vx: 0, vy: 0, on: false, prev: false, coy: 0, buf: 0, jumping: false, lifted: false });
 function applyInput(p, jump) {
   const pressed = jump && !p.prev;
   p.prev = jump;
   p.vx = 0;
   p.coy = p.on ? 6 : Math.max(0, p.coy - 1);
-  p.buf = pressed ? 6 : Math.max(0, p.buf - 1);
+  p.buf = pressed ? (p.lifted ? 14 : 6) : Math.max(0, p.buf - 1);
   const jumped = p.buf > 0 && p.coy > 0;
-  if (jumped) { p.vy = f32(-PH.JV); p.buf = 0; p.coy = 0; p.jumping = true; p.on = false; }
+  if (jumped) { p.vy = f32(-PH.JV); p.buf = 0; p.coy = 0; p.jumping = !p.lifted; p.lifted = false; p.on = false; }
   if (p.jumping && !jump && p.vy < 0) { p.vy = f32(p.vy * PH.CUT); p.jumping = false; }
   if (p.vy >= 0) p.jumping = false;
   p.vy = Math.min(f32(p.vy + PH.GDT), PH.MAXF);
@@ -1884,20 +1893,24 @@ function stepLab(P, inputs) {
   const jumped = [];
   for (const i of order) {
     const me = P[i], o = P[1 - i];
-    if (applyInput(me, inputs[i])) jumped.push(i);
+    if (applyInput(me, inputs[i])) {
+      jumped.push(i);
+      if (riding && riding[1] === i) me.jumping = false;     // carrying someone: always a full jump
+    }
     const dx = f32(me.vx * PH.DT);                          // always 0 here: nobody walks in the lab
     if (solid && pen(me.b, o.b)) me.b.x = dx > 0 ? f32(o.b.x - me.b.w) : f32(o.b.x + o.b.w);
     const vy = me.vy, dy = f32(vy * PH.DT);
     const blocked = moveY(me.b, dy);
     let landed = blocked && dy > 0;
     if (blocked) me.vy = 0;
+    if (landed) me.lifted = false;
     if (solid && pen(me.b, o.b)) {
       if (dy > 0) { me.b.y = f32(o.b.y - me.b.h); me.vy = 0; landed = true; }
       else if (dy < 0) {
         const need = f32(f32(o.b.y + o.b.h) - me.b.y), before = o.b.y;
         moveY(o.b, -need);
         if (f32(before - o.b.y) < f32(need - E001)) { me.b.y = f32(o.b.y + o.b.h); me.vy = 0; o.vy = Math.max(o.vy, 0); }
-        else { o.vy = Math.min(o.vy, vy); o.on = false; }
+        else { o.vy = Math.min(o.vy, vy); o.on = false; o.lifted = true; }
       }
     }
     me.on = landed;
@@ -2348,14 +2361,14 @@ sceneGates();
 sounds();
 zoo();
 bars($('#lineBars'), [
-  ['sim/world.rs', 483, 0, '世界：把各种机制串起来'], ['render.rs', 390, 1, '画画'], ['main.rs', 272, 1, '窗口、按键、节拍、各个画面'],
-  ['sfx.rs', 223, 0, '算声音'], ['sim/level.rs', 215, 0, '读关卡'], ['sim/physics.rs', 142, 0, '盒子、碰撞、常量'],
-  ['sim/player.rs', 91, 0, '按键变速度'], ['audio.rs', 60, 1, '放声音'], ['sim/mushroom.rs', 56, 0, '蘑菇'], ['util.rs', 22, 0, '小工具'],
+  ['sim/world.rs', 492, 0, '世界：把各种机制串起来'], ['render.rs', 390, 1, '画画'], ['main.rs', 272, 1, '窗口、按键、节拍、各个画面'],
+  ['sfx.rs', 223, 0, '算声音'], ['sim/level.rs', 215, 0, '读关卡'], ['sim/physics.rs', 145, 0, '盒子、碰撞、常量'],
+  ['sim/player.rs', 97, 0, '按键变速度'], ['audio.rs', 60, 1, '放声音'], ['sim/mushroom.rs', 56, 0, '蘑菇'], ['util.rs', 22, 0, '小工具'],
 ]);
 bars($('#testBars'), [
   ['level_solutions', 32, 1, '每关能通关 + 一个人过不去 + 弹射时机'], ['level_parse', 21, 0, '读关卡（含提示行）、各种报错'],
   ['items', 16, 0, '钥匙、门、果子、尖刺、重生'], ['movement', 14, 0, '跑、跳、撞墙、手感'],
-  ['stacking', 12, 0, '叠罗汉、驮着走、弹射、5 格和 6 格'], ['plates', 10, 0, '压力板、闸门、活板门'],
+  ['stacking', 15, 0, '叠罗汉、驮着走、弹射（点一下也行）、5 格和 6 格'], ['plates', 10, 0, '压力板、闸门、活板门'],
   ['mushrooms', 8, 0, '巡逻、踩扁、两只蘑菇'], ['sfx', 6, 0, '声音'], ['util', 5, 0, '时间显示、放大倍数'],
   ['shipped_levels', 4, 1, '14 个关卡文件：大小、门宽、出生点、提示长度'],
 ]);
