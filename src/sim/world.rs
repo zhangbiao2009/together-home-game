@@ -1,6 +1,7 @@
 //! The whole game state for one level, advanced one fixed step at a time.
 
 use super::level::Level;
+use super::mushroom::*;
 use super::physics::*;
 use super::player::{Player, PlayerInput};
 
@@ -43,6 +44,7 @@ pub struct World {
     pub door: Aabb,
     pub door_open: bool,
     pub fruits: Vec<Fruit>,
+    pub mushrooms: Vec<Mushroom>,
     pub deaths: [u32; 2],
     pub fruit_count: [u32; 2],
     pub complete: bool,
@@ -79,6 +81,11 @@ impl World {
             .iter()
             .map(|&at| Fruit { body: item_in_tile(at), taken_by: None })
             .collect();
+        let mushrooms = level
+            .mushrooms
+            .iter()
+            .map(|&at| Mushroom::new(spawn_in_tile(at, MUSHROOM_W, MUSHROOM_H)))
+            .collect();
         World {
             level,
             players,
@@ -94,6 +101,7 @@ impl World {
             door,
             door_open: false,
             fruits,
+            mushrooms,
             deaths: [0, 0],
             fruit_count: [0, 0],
             complete: false,
@@ -115,7 +123,10 @@ impl World {
             p.squash = p.squash.saturating_sub(1);
         }
         self.respawn_tick();
+        let prev_bottoms = self.players.each_ref().map(|p| p.body.bottom());
         self.move_players(inputs);
+        self.move_mushrooms();
+        self.mushroom_contacts(prev_bottoms);
         self.check_hazards();
         self.update_key();
         self.collect_fruit();
@@ -242,6 +253,47 @@ impl World {
                 }
             }
             me.on_ground = landed;
+        }
+    }
+
+    fn move_mushrooms(&mut self) {
+        let level = &self.level;
+        self.mushrooms.retain_mut(|m| {
+            if m.alive() {
+                m.walk(level);
+                true
+            } else {
+                m.squashed -= 1;
+                m.squashed > 0
+            }
+        });
+    }
+
+    /// Falling onto a mushroom from above stomps it and bounces you up;
+    /// any other touch is a puff.
+    fn mushroom_contacts(&mut self, prev_bottoms: [f32; 2]) {
+        let mut to_kill = Vec::new();
+        for m in self.mushrooms.iter_mut().filter(|m| m.alive()) {
+            for (i, p) in self.players.iter_mut().enumerate() {
+                if !p.alive() || !p.body.overlaps(&m.body) {
+                    continue;
+                }
+                if p.vy > 0.0 && prev_bottoms[i] <= m.body.y + 2.0 {
+                    m.squashed = MUSHROOM_SQUASH_FRAMES;
+                    p.vy = -STOMP_BOUNCE;
+                    p.on_ground = false;
+                    p.jumping = false;
+                    self.events.push(Event::MushroomStomped {
+                        x: m.body.center_x(),
+                        y: m.body.center_y(),
+                    });
+                    break;
+                }
+                to_kill.push(i);
+            }
+        }
+        for i in to_kill {
+            self.kill(i);
         }
     }
 
