@@ -85,6 +85,16 @@ impl Bot {
         self.settle();
     }
 
+    /// Holds jump for `frames`, pressing `dir` only from frame `from` on
+    /// (jump straight up first, then steer); then lets go and waits to land.
+    fn hop_late(&mut self, i: usize, dir: i8, frames: u32, from: u32) {
+        for k in 0..frames {
+            self.step(i, dir_input(if k >= from { dir } else { 0 }, true));
+        }
+        self.step(i, IDLE);
+        self.settle();
+    }
+
     /// Idles until `cond` holds; false if it never does within `max` frames.
     fn wait_until(&mut self, max: u32, cond: impl Fn(&Bot) -> bool) -> bool {
         for _ in 0..max {
@@ -361,7 +371,11 @@ fn jump_lengths() -> impl Iterator<Item = u32> {
 /// walks and tries every jump from every spot in `spots` (centre x, feet y);
 /// none may reach the key.
 fn solo_never_gets_key(file: &str, park: (f32, f32), spots: &[(f32, f32)], dir: i8) {
-    let mut base = Bot::load(file);
+    solo_never_gets_key_in(Bot::load(file), park, spots, dir);
+}
+
+/// Same as `solo_never_gets_key`, starting from `base` (a level with something changed).
+fn solo_never_gets_key_in(mut base: Bot, park: (f32, f32), spots: &[(f32, f32)], dir: i8) {
     place(&mut base, 1, park.0, park.1);
     for &(cx, bottom) in spots {
         for frames in jump_lengths() {
@@ -1161,4 +1175,229 @@ fn level_14_key_needs_two_players() {
     // Anywhere on the ground in front of the tower (the mushroom may get in the way).
     let spots: Vec<_> = (0..24).map(|k| (24.0 + k as f32 * 5.0, 272.0)).collect();
     solo_never_gets_key("14-home-tower.txt", (40.0, 272.0), &spots, 1);
+}
+
+/// Alive mushrooms whose left edge is in `xs`.
+fn mushrooms_in(b: &Bot, xs: Range<f32>) -> usize {
+    b.w.mushrooms.iter().filter(|m| m.alive() && xs.contains(&m.body.x)).count()
+}
+
+/// Player `i` jumps `dir` from where it stands, holding jump 1-45 frames
+/// (steering from the start, or from up to 12 frames in), and keeps the
+/// first jump that lands it alive on `top` with its centre in `land`.
+fn jump_onto(b: &mut Bot, i: usize, dir: i8, top: f32, land: Range<f32>) {
+    let tries = (0..=12).flat_map(|from| (from + 1..=45).map(move |f| (f, from)));
+    b.first_working(
+        tries.map(|(f, from)| move |t: &mut Bot| {
+            t.hop_late(i, dir, f, from);
+            true
+        }),
+        move |t| {
+            let p = &t.w.players[i];
+            no_deaths(t) && p.on_ground && p.body.bottom() == top && land.contains(&p.body.center_x())
+        },
+    );
+}
+
+/// Player `i` waits until a mushroom in `xs` walks towards it to within
+/// `lead` px, then hops (`dir`, held `frames`); keeps the first timing that
+/// squashes one of them without anyone dying.
+fn stomp_one(b: &mut Bot, i: usize, dir: i8, xs: Range<f32>) {
+    let before = mushrooms_in(b, xs.clone());
+    let tries = [4u32, 6, 8, 10, 12, 16, 20].into_iter().flat_map(|f| (0..48).step_by(2).map(move |lead| (f, lead)));
+    let xs2 = xs.clone();
+    b.first_working(
+        tries.map(|(frames, lead)| {
+            let xs = xs.clone();
+            move |t: &mut Bot| {
+                let near = |t: &Bot| {
+                    let me = t.w.players[i].body;
+                    t.w.mushrooms.iter().any(|m| {
+                        let ahead = m.body.x >= me.x;
+                        let gap = if ahead { m.body.x - me.right() } else { me.x - m.body.right() };
+                        m.alive() && xs.contains(&m.body.x) && ahead == (m.dir < 0.0) && gap <= lead as f32
+                    })
+                };
+                if !t.wait_until(1200, near) {
+                    return false;
+                }
+                t.hop(i, dir, frames);
+                t.wait_until(25, |_| false); // the squashed one disappears
+                true
+            }
+        }),
+        move |t| no_deaths(t) && mushrooms_in(t, xs2.clone()) < before,
+    );
+}
+
+const L15: &str = "15-mushroom-valley.txt";
+
+#[test]
+fn level_15_can_be_finished() {
+    let mut b = Bot::load(L15);
+    b.settle();
+    // Screen 1: P2 clears the mushrooms on islands A, B and C; P1 follows.
+    b.walk_to(1, 150.0); // blocked by island A
+    assert!(b.wait_until(900, |t| t.w.mushrooms.iter().any(|m| m.alive() && m.body.x > 180.0 && m.body.x < 208.0 && m.dir > 0.0)));
+    jump_onto(&mut b, 1, 1, 256.0, 144.0..180.0);
+    if mushrooms_in(&b, 144.0..208.0) > 0 {
+        stomp_one(&mut b, 1, 0, 144.0..208.0);
+    }
+    b.walk_to(1, 202.0);
+    assert!(b.wait_until(900, |t| t.w.mushrooms.iter().any(|m| m.alive() && m.body.x > 300.0 && m.dir > 0.0)));
+    jump_onto(&mut b, 1, 1, 256.0, 256.0..300.0);
+    stomp_one(&mut b, 1, 0, 256.0..336.0);
+    b.walk_to(1, 330.0);
+    assert!(b.wait_until(900, |t| t.w.mushrooms.iter().any(|m| m.alive() && m.body.x > 415.0 && m.dir > 0.0)));
+    jump_onto(&mut b, 1, 1, 256.0, 384.0..420.0);
+    if mushrooms_in(&b, 384.0..448.0) > 0 {
+        stomp_one(&mut b, 1, 0, 384.0..448.0);
+    }
+    for i in [1, 0] {
+        if i == 0 {
+            b.walk_to(0, 150.0);
+            jump_onto(&mut b, 0, 1, 256.0, 150.0..208.0);
+            b.walk_to(0, 202.0);
+            jump_onto(&mut b, 0, 1, 256.0, 256.0..336.0);
+            b.walk_to(0, 330.0);
+            jump_onto(&mut b, 0, 1, 256.0, 384.0..448.0);
+        }
+        b.walk_to(i, 442.0);
+        jump_onto(&mut b, i, 1, 272.0, 496.0..560.0);
+        b.walk_to(i, 548.0);
+    }
+    assert_eq!(b.w.respawn_flag, Some(0), "flag 1: {}", b.where_());
+    // Screen 2: over the spikes; P2 launches P1 onto the cliff (4 tiles: a launch, not a stack).
+    for i in [1, 0] {
+        b.walk_to(i, 566.0);
+        jump_onto(&mut b, i, 1, 272.0, 608.0..640.0);
+        b.walk_to(i, 650.0); // P2: against the gate
+    }
+    b.climb_on(0, 1, 1);
+    let tries = (8..27).flat_map(|delay| (10..60).step_by(4).map(move |steer| (delay, steer)));
+    b.first_working(
+        tries.map(|(delay, steer)| move |t: &mut Bot| {
+            t.launch(1, 0, 1, delay, 0..steer);
+            true
+        }),
+        |t| no_deaths(t) && t.w.players[0].body.bottom() == 208.0,
+    );
+    // P1 holds the gate open from the plate; P2 goes into the tunnel and
+    // squashes the mushroom in it from the bump.
+    b.walk_to(0, 760.0);
+    assert!(b.w.gates_open, "{}", b.where_());
+    b.walk_to(1, 700.0); // blocked by the bump
+    jump_onto(&mut b, 1, 1, 256.0, 698.0..726.0);
+    stomp_one(&mut b, 1, 1, 720.0..880.0);
+    // Off the plate (the gate shuts behind P2), down to the tunnel exit, over the stair.
+    b.walk_to(0, 856.0);
+    b.walk_to(1, 870.0);
+    b.assert_no_deaths();
+    for i in [1, 0] {
+        b.walk_to(i, 874.0);
+        jump_onto(&mut b, i, 1, 240.0, 880.0..912.0);
+        b.walk_to(i, if i == 1 { 990.0 } else { 970.0 });
+    }
+    assert!(!b.w.gates_open, "{}", b.where_());
+    assert_eq!(b.w.respawn_flag, Some(1), "flag 2: {}", b.where_());
+    // Screen 3: the spike run. P2 goes first and squashes the mushroom on the third platform.
+    for i in [1, 0] {
+        b.walk_to(i, 1016.0);
+        jump_onto(&mut b, i, 1, 240.0, 1056.0..1088.0);
+        b.walk_to(i, 1082.0);
+        jump_onto(&mut b, i, 1, 224.0, 1136.0..1168.0);
+        b.walk_to(i, 1162.0);
+        if mushrooms_in(&b, 1200.0..1280.0) > 0 {
+            assert!(b.wait_until(900, |t| t.w.mushrooms.iter().any(|m| m.alive() && m.body.x > 1250.0 && m.dir > 0.0)));
+        }
+        jump_onto(&mut b, i, 1, 224.0, 1216.0..1250.0);
+        if mushrooms_in(&b, 1200.0..1280.0) > 0 {
+            stomp_one(&mut b, i, 0, 1200.0..1280.0);
+        }
+        b.walk_to(i, 1274.0);
+        jump_onto(&mut b, i, 1, 240.0, 1328.0..1360.0);
+        b.walk_to(i, if i == 1 { 1402.0 } else { 1380.0 }); // P2 against the bump
+    }
+    assert_eq!(b.w.respawn_flag, Some(2), "flag 3: {}", b.where_());
+    // The pen: P2 squashes its mushroom from the bump, then is the launcher at the pillar.
+    jump_onto(&mut b, 1, 1, 256.0, 1402.0..1430.0);
+    while mushrooms_in(&b, 1424.0..1488.0) > 0 {
+        stomp_one(&mut b, 1, 1, 1424.0..1488.0);
+        b.walk_to(1, 1416.0); // back on the bump
+    }
+    b.walk_to(1, 1490.0); // against the pillar
+    b.walk_to(0, 1402.0);
+    jump_onto(&mut b, 0, 1, 256.0, 1402.0..1430.0);
+    b.climb_on(0, 1, 1);
+    let tries = (8..27).flat_map(|delay| (10..60).step_by(4).map(move |steer| (delay, steer)));
+    b.first_working(
+        tries.map(|(delay, steer)| move |t: &mut Bot| {
+            t.launch(1, 0, 1, delay, 0..steer);
+            true
+        }),
+        |t| no_deaths(t) && t.w.players[0].body.bottom() == 192.0,
+    );
+    b.walk_to(0, 1512.0);
+    assert_eq!(b.w.key.holder, Some(0), "{}", b.where_());
+    // Home: back over the bump and the spike run, the stair, the cliff and the islands.
+    b.walk_to(0, 1440.0);
+    for i in [1, 0] {
+        b.walk_to(i, 1430.0); // against the bump
+        jump_onto(&mut b, i, -1, 272.0, 1360.0..1408.0);
+        b.walk_to(i, 1369.0); // clear of the platform above
+        jump_onto(&mut b, i, -1, 240.0, 1328.0..1360.0);
+        b.walk_to(i, 1334.0);
+        jump_onto(&mut b, i, -1, 224.0, 1216.0..1280.0);
+        b.walk_to(i, 1222.0);
+        jump_onto(&mut b, i, -1, 224.0, 1136.0..1168.0);
+        b.walk_to(i, 1142.0);
+        jump_onto(&mut b, i, -1, 240.0, 1056.0..1088.0);
+        b.walk_to(i, 1062.0);
+        jump_onto(&mut b, i, -1, 272.0, 960.0..1024.0);
+        b.walk_to(i, 990.0);
+    }
+    for i in [1, 0] {
+        b.walk_to(i, 918.0); // against the stair
+        jump_onto(&mut b, i, -1, 240.0, 880.0..912.0);
+        b.walk_to(i, 886.0);
+        jump_onto(&mut b, i, -1, 208.0, 760.0..848.0);
+        b.walk_to(i, 620.0); // over the plate and off the cliff
+    }
+    for i in [1, 0] {
+        b.walk_to(i, 622.0);
+        jump_onto(&mut b, i, -1, 272.0, 500.0..576.0);
+        b.walk_to(i, 502.0);
+        jump_onto(&mut b, i, -1, 256.0, 384.0..448.0);
+        b.walk_to(i, 390.0);
+        jump_onto(&mut b, i, -1, 256.0, 256.0..336.0);
+        b.walk_to(i, 262.0);
+        jump_onto(&mut b, i, -1, 256.0, 144.0..208.0);
+        b.walk_to(i, if i == 1 { 100.0 } else { 130.0 });
+    }
+    assert_eq!(b.w.respawn_flag, Some(0), "flag 1 again: {}", b.where_());
+    b.walk_to(1, 40.0); // P2: far side of the door
+    b.walk_to(0, 56.0);
+    b.assert_no_deaths();
+    assert!(b.w.door_open, "{}", b.where_());
+    b.step_both(IDLE, IDLE);
+    assert!(b.w.complete, "{}", b.where_());
+}
+
+#[test]
+fn level_15_cliff_needs_a_launch() {
+    // The floor in front of the gate, and P2's head next to it (a stack is a tile short).
+    let mut spots: Vec<_> = (0..8).map(|k| (614.0 + k as f32 * 3.0, 272.0)).collect();
+    spots.extend((0..5).map(|k| (644.0 + k as f32 * 3.0, 258.0)));
+    solo_never_passes(L15, (650.0, 272.0), &spots, 656.0);
+}
+
+#[test]
+fn level_15_key_needs_a_launch() {
+    // The pen (mushrooms gone), the bump, and P2's head at the foot of the pillar.
+    let mut base = Bot::load(L15);
+    base.w.mushrooms.clear();
+    let mut spots: Vec<_> = (0..14).map(|k| (1430.0 + k as f32 * 3.0, 272.0)).collect();
+    spots.extend((0..4).map(|k| (1410.0 + k as f32 * 3.0, 256.0)));
+    spots.extend((0..5).map(|k| (1476.0 + k as f32 * 3.0, 258.0)));
+    solo_never_gets_key_in(base, (1482.0, 272.0), &spots, 1);
 }
