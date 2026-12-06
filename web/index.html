@@ -14,6 +14,10 @@
             background: black;
             z-index: 0;
         }
+        /* Retina screens scale the canvas up; keep the pixels square. */
+        canvas {
+            image-rendering: pixelated;
+        }
     </style>
 </head>
 <body>
