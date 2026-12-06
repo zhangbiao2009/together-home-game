@@ -1183,12 +1183,17 @@ fn mushrooms_in(b: &Bot, xs: Range<f32>) -> usize {
 }
 
 /// Player `i` jumps `dir` from where it stands, holding jump 1-45 frames
-/// (steering from the start, or from up to 12 frames in), and keeps the
+/// (steering from the start, or from up to 12 frames in; or after a run-up
+/// of up to 16 frames, off the edge within the grace frames), and keeps the
 /// first jump that lands it alive on `top` with its centre in `land`.
 fn jump_onto(b: &mut Bot, i: usize, dir: i8, top: f32, land: Range<f32>) {
-    let tries = (0..=12).flat_map(|from| (from + 1..=45).map(move |f| (f, from)));
+    let standing = (0..=12).flat_map(|from| (from + 1..=45).map(move |f| (0, f, from)));
+    let running = (1..=16).flat_map(|pre| (1..=45).map(move |f| (pre, f, 0)));
     b.first_working(
-        tries.map(|(f, from)| move |t: &mut Bot| {
+        standing.chain(running).map(|(pre, f, from)| move |t: &mut Bot| {
+            for _ in 0..pre {
+                t.step(i, dir_input(dir, false));
+            }
             t.hop_late(i, dir, f, from);
             true
         }),
@@ -1400,4 +1405,235 @@ fn level_15_key_needs_a_launch() {
     spots.extend((0..4).map(|k| (1410.0 + k as f32 * 3.0, 256.0)));
     spots.extend((0..5).map(|k| (1476.0 + k as f32 * 3.0, 258.0)));
     solo_never_gets_key_in(base, (1482.0, 272.0), &spots, 1);
+}
+
+const L16: &str = "16-long-way-home.txt";
+
+/// Waits until an alive mushroom in `xs` is right of `x`, walking right.
+fn wait_mushroom_away(b: &mut Bot, xs: Range<f32>, x: f32) {
+    if mushrooms_in(b, xs.clone()) > 0 {
+        let away = |t: &Bot| t.w.mushrooms.iter().any(|m| m.alive() && xs.contains(&m.body.x) && m.body.x > x && m.dir > 0.0);
+        assert!(b.wait_until(1200, away), "mushroom never went away: {}", b.where_());
+    }
+}
+
+#[test]
+fn level_16_can_be_finished() {
+    let mut b = Bot::load(L16);
+    b.settle();
+    // Screen 1: up and down the islands. P2 squashes the mushrooms on B and D;
+    // the two leapfrog so they stay on one screen.
+    b.walk_to(1, 138.0); // against A
+    jump_onto(&mut b, 1, 1, 256.0, 144.0..192.0);
+    b.walk_to(1, 186.0);
+    wait_mushroom_away(&mut b, 240.0..304.0, 280.0);
+    jump_onto(&mut b, 1, 1, 240.0, 240.0..280.0);
+    if mushrooms_in(&b, 240.0..304.0) > 0 {
+        stomp_one(&mut b, 1, 0, 240.0..304.0);
+    }
+    b.walk_to(1, 298.0);
+    jump_onto(&mut b, 1, 1, 224.0, 352.0..400.0);
+    b.walk_to(1, 394.0);
+    wait_mushroom_away(&mut b, 464.0..528.0, 500.0);
+    jump_onto(&mut b, 1, 1, 224.0, 464.0..500.0);
+    if mushrooms_in(&b, 464.0..528.0) > 0 {
+        stomp_one(&mut b, 1, 0, 464.0..528.0);
+    }
+    b.walk_to(0, 138.0);
+    jump_onto(&mut b, 0, 1, 256.0, 144.0..192.0);
+    b.walk_to(0, 186.0);
+    jump_onto(&mut b, 0, 1, 240.0, 240.0..304.0);
+    b.walk_to(0, 298.0);
+    jump_onto(&mut b, 0, 1, 224.0, 352.0..400.0);
+    b.walk_to(0, 394.0);
+    for i in [1, 0] {
+        b.walk_to(i, 522.0);
+        jump_onto(&mut b, i, 1, 240.0, 576.0..624.0);
+        b.walk_to(i, if i == 1 { 762.0 } else { 670.0 }); // P2: at the shut gate
+        if i == 1 {
+            jump_onto(&mut b, 0, 1, 224.0, 464.0..528.0); // P1 over the wide pit onto D
+        }
+    }
+    b.assert_no_deaths();
+    assert_eq!(b.w.respawn_flag, Some(0), "flag 1: {}", b.where_());
+    // Screen 2, the relay gate: P1 holds plate A, P2 goes through, clears the
+    // pen, and holds plate B for P1.
+    b.walk_to(0, 712.0);
+    assert!(b.w.gates_open, "{}", b.where_());
+    b.walk_to(1, 794.0); // through the gate, against the bump
+    jump_onto(&mut b, 1, 1, 256.0, 794.0..822.0);
+    while mushrooms_in(&b, 816.0..896.0) > 0 {
+        let on_bump = b.w.players[1].body.bottom() == 256.0;
+        stomp_one(&mut b, 1, if on_bump { 1 } else { 0 }, 816.0..896.0);
+    }
+    b.walk_to(1, 890.0);
+    jump_onto(&mut b, 1, 1, 256.0, 890.0..918.0);
+    b.walk_to(1, 920.0);
+    jump_onto(&mut b, 1, 1, 272.0, 964.0..1000.0);
+    b.walk_to(1, 984.0); // plate B
+    b.walk_to(0, 794.0); // P1 through the gate ...
+    b.walk_to(1, 1040.0); // ... and P2 lets it shut
+    assert!(!b.w.gates_open, "{}", b.where_());
+    jump_onto(&mut b, 0, 1, 256.0, 794.0..822.0);
+    b.walk_to(0, 890.0);
+    jump_onto(&mut b, 0, 1, 256.0, 890.0..918.0);
+    b.walk_to(0, 920.0);
+    jump_onto(&mut b, 0, 1, 272.0, 964.0..1000.0);
+    b.walk_to(0, 1016.0);
+    b.assert_no_deaths();
+    assert_eq!(b.w.respawn_flag, Some(1), "flag 2: {}", b.where_());
+    // Screen 3: P2 launches P1 over the gate column onto the tower; P1's plate
+    // lets P2 up the stairs behind the gate.
+    b.walk_to(1, 1066.0); // against the gate column
+    b.climb_on(0, 1, 1);
+    let tries = (8..27).flat_map(|delay| (10..70).step_by(4).map(move |steer| (delay, steer)));
+    b.first_working(
+        tries.map(|(delay, steer)| move |t: &mut Bot| {
+            t.launch(1, 0, 1, delay, 0..steer);
+            true
+        }),
+        |t| no_deaths(t) && t.w.players[0].body.bottom() == 208.0, // the top stair
+    );
+    jump_onto(&mut b, 0, 1, 192.0, 1120.0..1180.0);
+    b.walk_to(0, 1176.0); // plate T
+    assert!(b.w.gates_open, "{}", b.where_());
+    b.walk_to(1, 1082.0); // through the gate column, against the stair
+    jump_onto(&mut b, 1, 1, 240.0, 1082.0..1110.0);
+    jump_onto(&mut b, 1, 1, 208.0, 1098.0..1126.0);
+    jump_onto(&mut b, 1, 1, 192.0, 1120.0..1160.0);
+    // P1 squashes the bridge mushrooms: the first from the tower's edge.
+    b.walk_to(0, 1210.0);
+    assert!(!b.w.gates_open, "{}", b.where_());
+    while mushrooms_in(&b, 1216.0..1472.0) > 0 {
+        let on_tower = b.w.players[0].body.bottom() == 192.0;
+        stomp_one(&mut b, 0, if on_tower { 1 } else { 0 }, 1216.0..1472.0);
+    }
+    b.walk_to(0, 1550.0);
+    b.walk_to(1, 1530.0);
+    b.assert_no_deaths();
+    assert_eq!(b.w.respawn_flag, Some(2), "flag 3: {}", b.where_());
+    // Screen 4: P1 clears the pen and becomes the launcher on the pillar in the
+    // spike pool; only a launch from up there reaches the key shelf.
+    b.walk_to(0, 1578.0); // against the bump
+    jump_onto(&mut b, 0, 1, 256.0, 1578.0..1606.0);
+    while mushrooms_in(&b, 1600.0..1680.0) > 0 {
+        let on_bump = b.w.players[0].body.bottom() == 256.0;
+        stomp_one(&mut b, 0, if on_bump { 1 } else { 0 }, 1600.0..1680.0);
+    }
+    for i in [0, 1] {
+        if i == 1 {
+            b.walk_to(1, 1578.0);
+            jump_onto(&mut b, 1, 1, 256.0, 1578.0..1606.0);
+        }
+        b.walk_to(i, 1674.0); // against the second bump
+        jump_onto(&mut b, i, 1, 256.0, 1674.0..1702.0);
+        b.walk_to(i, 1720.0);
+        if i == 0 {
+            jump_onto(&mut b, 0, 1, 240.0, 1770.0..1792.0);
+            b.walk_to(0, 1784.0); // right end of the pillar
+        } else {
+            jump_onto(&mut b, 1, 1, 240.0, 1760.0..1778.0);
+        }
+    }
+    b.climb_on(1, 0, 1);
+    // Steer right only near the top, or the rider bumps into the shelf from below.
+    let tries = (8..27).flat_map(|delay| (10..60).step_by(2).map(move |start| (delay, start)));
+    b.first_working(
+        tries.map(|(delay, start)| move |t: &mut Bot| {
+            t.launch(0, 1, 1, delay, start..90);
+            true
+        }),
+        |t| no_deaths(t) && t.w.players[1].body.bottom() == 160.0,
+    );
+    b.walk_to(1, 1832.0);
+    assert_eq!(b.w.key.holder, Some(1), "{}", b.where_());
+    b.walk_to(1, 1900.0); // off the shelf
+    jump_onto(&mut b, 0, 1, 272.0, 1830.0..1880.0);
+    // Home with the key (P2). Over the pillar and the pen.
+    for i in [0, 1] {
+        b.walk_to(i, 1830.0);
+        jump_onto(&mut b, i, -1, 240.0, 1760.0..1792.0);
+        jump_onto(&mut b, i, -1, 272.0, 1700.0..1724.0);
+        b.walk_to(i, 1702.0); // against the second bump
+        jump_onto(&mut b, i, -1, 256.0, 1674.0..1702.0);
+        b.walk_to(i, 1606.0); // across the pen, against the first bump
+        jump_onto(&mut b, i, -1, 256.0, 1578.0..1606.0);
+        b.walk_to(i, if i == 0 { 1530.0 } else { 1550.0 });
+    }
+    // Up the step and the bridge to the tower; then over the stairs to the gate column and down.
+    for i in [0, 1] {
+        b.walk_to(i, 1494.0); // against the step
+        jump_onto(&mut b, i, -1, 240.0, 1466.0..1494.0);
+        jump_onto(&mut b, i, -1, 208.0, 1216.0..1470.0);
+        b.walk_to(i, 1222.0); // against the tower
+        jump_onto(&mut b, i, -1, 192.0, 1120.0..1216.0);
+        b.walk_to(i, if i == 0 { 1126.0 } else { 1150.0 }); // short of plate T
+    }
+    for i in [0, 1] {
+        jump_onto(&mut b, i, -1, 192.0, 1066.0..1094.0); // the gate column
+        b.walk_to(i, if i == 0 { 966.0 } else { 1040.0 });
+    }
+    // The relay gate again, from the right: P2 on plate B, P1 through to plate A.
+    b.walk_to(1, 984.0);
+    assert!(b.w.gates_open, "{}", b.where_());
+    jump_onto(&mut b, 0, -1, 256.0, 890.0..918.0); // over the spikes onto the bump
+    b.walk_to(0, 830.0); // across the pen, against the first bump
+    jump_onto(&mut b, 0, -1, 256.0, 794.0..822.0);
+    b.walk_to(0, 712.0); // through the gate onto plate A
+    b.walk_to(1, 966.0);
+    jump_onto(&mut b, 1, -1, 256.0, 890.0..918.0);
+    b.walk_to(1, 830.0);
+    jump_onto(&mut b, 1, -1, 256.0, 794.0..822.0);
+    b.walk_to(1, 740.0); // through the gate
+    b.walk_to(0, 650.0);
+    b.walk_to(1, 680.0);
+    assert!(!b.w.gates_open, "{}", b.where_());
+    // Screen 1 backwards, leapfrogging: P1 to B, P2 to D, P1 home, P2 home.
+    let islands = [(630.0, 240.0, 576.0..624.0), (582.0, 224.0, 464.0..528.0), (470.0, 224.0, 352.0..400.0),
+        (358.0, 240.0, 240.0..304.0), (246.0, 256.0, 144.0..192.0)];
+    let hops = |b: &mut Bot, i: usize, from: usize, to: usize| {
+        for (x, top, land) in &islands[from..to] {
+            b.walk_to(i, *x);
+            jump_onto(b, i, -1, *top, land.clone());
+        }
+    };
+    hops(&mut b, 0, 0, 4);
+    hops(&mut b, 1, 0, 2);
+    hops(&mut b, 0, 4, 5);
+    b.walk_to(0, 40.0); // the far side of the door
+    hops(&mut b, 1, 2, 5);
+    b.walk_to(1, 56.0);
+    b.assert_no_deaths();
+    assert!(b.w.door_open, "{}", b.where_());
+    b.step_both(IDLE, IDLE);
+    assert!(b.w.complete, "{}", b.where_());
+}
+
+#[test]
+fn level_16_relay_gate_needs_two_players() {
+    // The floor from flag 1 to the gate, plate A included; P2 waits on island E.
+    let spots: Vec<_> = (0..44).map(|k| (632.0 + k as f32 * 3.0, 272.0)).collect();
+    solo_never_passes(L16, (600.0, 240.0), &spots, 768.0);
+}
+
+#[test]
+fn level_16_tower_needs_a_launch() {
+    // The floor in front of the gate column, and P2's head next to it.
+    let mut spots: Vec<_> = (0..9).map(|k| (1030.0 + k as f32 * 3.0, 272.0)).collect();
+    spots.extend((0..5).map(|k| (1060.0 + k as f32 * 3.0, 258.0)));
+    solo_never_passes(L16, (1066.0, 272.0), &spots, 1072.0);
+}
+
+#[test]
+fn level_16_key_needs_a_launch_from_the_pillar() {
+    // P2 stands on the pillar. Tried: the floor left of the pool, the pillar,
+    // P2's head (jumping right), and the floor under the shelf (jumping left).
+    let mut base = Bot::load(L16);
+    base.w.mushrooms.clear();
+    let mut spots: Vec<_> = (0..8).map(|k| (1700.0 + k as f32 * 3.0, 272.0)).collect();
+    spots.extend((0..3).map(|k| (1766.0 + k as f32 * 2.0, 240.0)));
+    spots.extend((0..5).map(|k| (1778.0 + k as f32 * 3.0, 226.0)));
+    solo_never_gets_key_in(base.clone(), (1784.0, 240.0), &spots, 1);
+    let under: Vec<_> = (0..20).map(|k| (1830.0 + k as f32 * 4.0, 272.0)).collect();
+    solo_never_gets_key_in(base, (1784.0, 240.0), &under, -1);
 }
