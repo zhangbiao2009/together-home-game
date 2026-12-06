@@ -230,7 +230,7 @@ fn head_bonk_on_ceiling_stops_rise() {
 fn simulation_is_deterministic() {
     let script = |f: u32, who: u32| PlayerInput {
         left: (f / (37 + who)) % 2 == 1,
-        right: (f / (37 + who)) % 2 == 0,
+        right: (f / (37 + who)).is_multiple_of(2),
         jump: f % (23 + who) < 5,
     };
     let mut a = world_from(STEP_2);
