@@ -111,3 +111,14 @@ pub fn move_y(level: &Level, b: &mut Aabb, dy: f32) -> bool {
     }
     false
 }
+
+/// Landing on a partner faster than this squashes them (just a look; nobody gets hurt).
+pub const SQUASH_MIN_VY: f32 = 100.0;
+pub const SQUASH_FRAMES: u32 = 12;
+
+/// Like `overlaps`, but ignores overlaps thinner than a hair, so bodies that
+/// rest exactly on each other never count as overlapping because of rounding.
+pub fn penetrates(a: &Aabb, b: &Aabb) -> bool {
+    const E: f32 = 0.01;
+    a.x < b.right() - E && b.x < a.right() - E && a.y < b.bottom() - E && b.y < a.bottom() - E
+}

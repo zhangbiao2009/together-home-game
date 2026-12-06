@@ -1,9 +1,7 @@
 mod common;
 
 use common::*;
-use together_home::sim::physics::*;
 use together_home::sim::player::PlayerInput;
-use together_home::sim::world::World;
 
 // Player 2, the key and the door are parked in a sealed pocket (top right).
 const FLAT: &str = "\
@@ -58,16 +56,6 @@ const LOW_CEILING: &str = "\
 #..............#
 #1.............#
 ################";
-
-fn overlaps_wall(w: &World, b: Aabb) -> bool {
-    let c0 = (b.x / TILE).floor() as i32;
-    let c1 = ((b.right() - 0.001) / TILE).floor() as i32;
-    let r0 = (b.y / TILE).floor() as i32;
-    let r1 = ((b.bottom() - 0.001) / TILE).floor() as i32;
-    (r0..=r1).any(|r| {
-        (c0..=c1).any(|c| w.level.tile(c, r) == together_home::sim::level::Tile::Wall)
-    })
-}
 
 fn rise_with(inputs: impl Fn(u32) -> PlayerInput) -> f32 {
     let mut w = world_from(FLAT);
