@@ -1,0 +1,2249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>《一起回家》是怎么做出来的 · 设计与实现图解</title>
+<meta name="description" content="一个双人合作像素平台游戏（Rust + macroquad）的设计与实现，图文讲解，带可以动手玩的小实验。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%231D2B3A'/%3E%3Cpath d='M2 5h1V3h1v2h4V3h1v2h1v9H2z' fill='%23F28C28'/%3E%3Crect x='11' y='3' width='1' height='3' fill='%233BB5C4'/%3E%3Crect x='13' y='3' width='1' height='3' fill='%233BB5C4'/%3E%3Crect x='10' y='6' width='5' height='8' fill='%233BB5C4'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#121B25; --deep:#16222F; --panel:#1D2B3A; --panel2:#223346; --line:#2E4154; --ink:#0B0F14;
+  --wall:#5B6B7A; --wall-top:#8A9BAA; --wall-dark:#46525E;
+  --text:#F4F1E8; --soft:#C9CFD6; --dim:#8899AA; --gold:#FFD34D; --p1:#F28C28; --p2:#3BB5C4;
+  --red:#E2443B; --green:#6CD47E; --door:#8B5A2B;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC","WenQuanYi Micro Hei",sans-serif;
+  --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,"Liberation Mono","Noto Sans Mono CJK SC",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.85 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background-image:linear-gradient(rgba(138,155,170,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(138,155,170,.045) 1px,transparent 1px);
+  background-size:32px 32px}
+a{color:var(--p2);text-underline-offset:3px}
+a:hover{color:var(--gold)}
+::selection{background:var(--gold);color:var(--ink)}
+img{max-width:100%}
+
+/* ---------- hero ---------- */
+.hero{background:linear-gradient(var(--deep),var(--panel));border-bottom:4px solid var(--ink)}
+.hero-in{max-width:1200px;margin:0 auto;padding:56px 24px 28px;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:44px;align-items:center}
+.kicker{font:700 13px/1 var(--mono);letter-spacing:.18em;color:var(--p2);text-transform:uppercase}
+h1{font-size:clamp(34px,5vw,58px);line-height:1.15;margin:14px 0 18px;color:var(--gold);font-weight:900;letter-spacing:.02em;text-shadow:4px 4px 0 var(--ink)}
+h1 small{display:block;font-size:.42em;color:var(--text);text-shadow:2px 2px 0 var(--ink);margin-top:10px;font-weight:700;letter-spacing:.04em}
+.hero p{color:var(--soft);margin:0 0 14px}
+.shot-frame{border:4px solid var(--ink);box-shadow:8px 8px 0 rgba(0,0,0,.4);background:#000;line-height:0}
+.shot-frame img{width:100%;height:auto;image-rendering:pixelated}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:22px 0 6px}
+.stat{background:var(--ink);border:2px solid var(--line);padding:10px 12px;line-height:1.3}
+.stat b{display:block;font:800 24px/1.1 var(--mono);color:var(--gold)}
+.stat span{font-size:13px;color:var(--dim)}
+#heroGround{display:block;width:100%;height:auto;image-rendering:pixelated;background:var(--panel)}
+
+/* ---------- layout ---------- */
+.wrap{max-width:1200px;margin:0 auto;padding:0 24px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:52px}
+nav.toc{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;padding:26px 0 30px;font-size:14px;line-height:1.5;scrollbar-width:thin}
+nav.toc b{display:block;color:var(--gold);font:800 12px/1 var(--mono);letter-spacing:.16em;margin:18px 0 8px}
+nav.toc a{display:flex;gap:8px;color:var(--soft);text-decoration:none;padding:4px 8px;border-left:3px solid transparent}
+nav.toc a span{font-family:var(--mono);color:var(--dim);min-width:2.2em}
+nav.toc a:hover,nav.toc a.on{color:var(--text);border-left-color:var(--gold);background:rgba(255,211,77,.06)}
+main{min-width:0;max-width:860px;padding-bottom:80px}
+details.mtoc{display:none}
+
+/* ---------- headings & text ---------- */
+.part{margin:64px 0 8px;padding:22px 24px 30px;background:var(--panel);border:3px solid var(--ink);box-shadow:6px 6px 0 rgba(0,0,0,.35);position:relative;overflow:hidden}
+.part::after{content:"";position:absolute;left:0;right:0;bottom:0;height:10px;background:repeating-linear-gradient(90deg,var(--wall) 0 14px,var(--wall-dark) 14px 16px);border-top:2px solid var(--wall-top)}
+.part .num{font:800 13px/1 var(--mono);letter-spacing:.2em;color:var(--p2)}
+.part h2{margin:8px 0 6px;font-size:32px;line-height:1.25;text-shadow:3px 3px 0 var(--ink)}
+.part p{margin:0 0 6px;color:var(--soft)}
+h3{font-size:25px;line-height:1.35;margin:60px 0 14px;display:flex;gap:14px;align-items:center;scroll-margin-top:16px}
+h3 .no{flex:none;font:800 15px/1 var(--mono);color:var(--text);background:var(--wall);padding:8px 9px 7px;border-top:3px solid var(--wall-top);box-shadow:inset -2px -2px 0 var(--wall-dark),3px 3px 0 var(--ink)}
+h4{font-size:18px;margin:30px 0 8px;color:var(--gold)}
+p{margin:0 0 16px}
+strong{color:#fff}
+em{font-style:normal;color:var(--gold)}
+.p1{color:var(--p1);font-weight:700}.p2{color:var(--p2);font-weight:700}
+.lead{background:rgba(255,211,77,.07);border-left:6px solid var(--gold);padding:12px 16px;margin:0 0 20px;color:var(--text)}
+.lead::before{content:"一句话　";font-weight:800;color:var(--gold)}
+code{font:.88em/1 var(--mono);background:var(--ink);color:#FFE08A;padding:2px 6px;border-radius:3px}
+kbd{display:inline-block;min-width:1.9em;text-align:center;font:700 13px/1 var(--mono);padding:5px 6px 4px;background:var(--wall);color:var(--text);border-top:2px solid var(--wall-top);box-shadow:inset -2px -2px 0 var(--wall-dark),2px 2px 0 var(--ink);margin:0 2px}
+ul,ol{padding-left:1.4em;margin:0 0 16px}
+li{margin:4px 0}
+.note{font-size:14px;color:var(--dim)}
+
+/* ---------- boxes ---------- */
+.box{border:2px solid var(--line);background:var(--panel);padding:14px 18px;margin:20px 0}
+.box>:last-child{margin-bottom:0}
+.box .tag{display:inline-block;font:800 12px/1 var(--mono);letter-spacing:.12em;padding:5px 8px;margin:0 0 10px;background:var(--ink)}
+.box.tip{border-color:#2f6b45}.box.tip .tag{color:var(--green)}
+.box.story{border-color:#6b5a22}.box.story .tag{color:var(--gold)}
+.box.why{border-color:#24606a}.box.why .tag{color:var(--p2)}
+.box.warn{border-color:#7a3a33}.box.warn .tag{color:#FF8A80}
+
+/* ---------- figures ---------- */
+figure{margin:22px 0 26px;background:var(--panel);border:3px solid var(--ink);box-shadow:6px 6px 0 rgba(0,0,0,.35);padding:14px}
+figcaption{font-size:14px;line-height:1.65;color:var(--dim);margin-top:10px}
+figcaption b{color:var(--soft)}
+canvas.px{display:block;width:100%;height:auto;image-rendering:pixelated;background:var(--panel)}
+img.shot{display:block;width:100%;height:auto;image-rendering:pixelated;border:2px solid var(--ink)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.cols4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.cap{font-size:13.5px;line-height:1.55;color:var(--soft);margin-top:8px;text-align:center}
+.cap b{color:var(--gold)}
+svg{display:block;max-width:100%;height:auto}
+svg text{font-family:var(--sans);fill:var(--text)}
+svg .mono{font-family:var(--mono)}
+svg .dim{fill:var(--dim)}
+svg .gold{fill:var(--gold)}
+svg .bx{fill:var(--panel2);stroke:var(--wall-top);stroke-width:2}
+svg .bx2{fill:var(--ink);stroke:var(--line);stroke-width:2}
+svg .ar{stroke:var(--soft);stroke-width:2;fill:none;marker-end:url(#arrow)}
+svg .arg{stroke:var(--gold);stroke-width:2.5;fill:none;marker-end:url(#arrowg)}
+
+/* ---------- code ---------- */
+.code{margin:18px 0 24px;border:3px solid var(--ink);background:#0E151D;box-shadow:6px 6px 0 rgba(0,0,0,.35)}
+.code .head{font:700 12px/1.3 var(--mono);color:var(--dim);padding:9px 12px;background:#0B1118;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between;gap:12px}
+.code .head i{font-style:normal;color:var(--p2)}
+.code pre{margin:0;padding:12px 0;overflow:auto;font:13.5px/1.62 var(--mono);color:#D8DEE6;tab-size:4}
+.code .ln{display:block;padding:0 14px;min-height:1.62em;white-space:pre}
+.code .ln.add{background:rgba(108,212,126,.12);box-shadow:inset 3px 0 0 var(--green)}
+.code .ln.del{background:rgba(226,68,59,.13);box-shadow:inset 3px 0 0 var(--red)}
+.code .ln.mark{background:rgba(255,211,77,.10);box-shadow:inset 3px 0 0 var(--gold)}
+.code .k{color:#FF9F5A}.code .t{color:#7FD3DE}.code .n{color:#FFD34D}.code .s{color:#A6E08A}.code .c{color:#7C8EA0;font-style:italic}.code .f{color:#E8C6FF}
+
+/* ---------- tables ---------- */
+table{border-collapse:collapse;width:100%;margin:14px 0 22px;font-size:15px;line-height:1.55}
+th,td{border:2px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--ink);color:var(--gold);font-weight:700}
+td code{white-space:nowrap}
+td.c{text-align:center;font-family:var(--mono)}
+.tw{overflow-x:auto}
+
+/* ---------- controls ---------- */
+.btn{font:700 14px/1 var(--sans);color:var(--text);background:var(--wall);border:0;padding:9px 13px 8px;cursor:pointer;border-top:3px solid var(--wall-top);box-shadow:inset -3px -3px 0 var(--wall-dark),3px 3px 0 var(--ink)}
+.btn:hover{filter:brightness(1.12)}
+.btn:active{transform:translate(2px,2px);box-shadow:inset -3px -3px 0 var(--wall-dark),1px 1px 0 var(--ink)}
+.btn.on{background:var(--gold);color:var(--ink);border-top-color:#FFF0B0;box-shadow:inset -3px -3px 0 #C9A12B,3px 3px 0 var(--ink)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 12px;font-size:15px}
+.ctl label{display:flex;gap:8px;align-items:center;color:var(--soft)}
+input[type=range]{accent-color:var(--gold);width:180px}
+select{font:15px var(--sans);background:var(--ink);color:var(--text);border:2px solid var(--line);padding:5px 8px}
+.readout{font:14px/1.6 var(--mono);color:var(--soft);background:var(--ink);border:2px solid var(--line);padding:8px 12px;margin-top:10px;min-height:3.4em}
+.readout b{color:var(--gold)}
+
+/* ---------- level explorer ---------- */
+.lvgrid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:start}
+#lvPre,#lvTa{margin:0;font:12.5px/1.22 var(--mono);background:var(--ink);color:var(--dim);padding:8px 10px;border:2px solid var(--line);white-space:pre;letter-spacing:.06em}
+#lvTa{display:block;width:calc(32ch + 32 * .06em + 26px);height:calc(19 * 1.22em + 22px);resize:none;color:var(--text);outline:none;overflow:hidden}
+#lvTa[hidden],#lvPre[hidden]{display:none}
+#lvPre span{cursor:crosshair}
+#lvPre span.hi{background:var(--gold);color:var(--ink)!important}
+.ch-wall{color:#6E7F90}.ch-spike{color:#E6EBF0}.ch-key{color:var(--gold)}.ch-door{color:#C98A4B}.ch-fruit{color:var(--red)}.ch-mush{color:#FF7A6E}.ch-p1{color:var(--p1)}.ch-p2{color:var(--p2)}.ch-plate{color:#FF9C94}.ch-gate{color:#AEB8C2}.ch-empty{color:#34475A}.ch-name{color:var(--dim)}
+.lvinfo{font-size:14px;line-height:1.55;color:var(--soft);background:var(--ink);border:2px solid var(--line);padding:8px 12px;margin-top:10px;min-height:3.2em}
+.lvinfo .err{color:#FF8A80}
+.legend{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 18px;font-size:14.5px;margin:0 0 16px}
+.legend code{min-width:1.8em;display:inline-block;text-align:center}
+
+/* ---------- gallery ---------- */
+.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:20px 0}
+.lv{background:var(--panel);border:3px solid var(--ink);box-shadow:4px 4px 0 rgba(0,0,0,.35);display:flex;flex-direction:column}
+.lv a{line-height:0}
+.lv img{width:100%;height:auto;image-rendering:pixelated;border-bottom:2px solid var(--ink)}
+.lv div{padding:8px 11px 11px;font-size:13.5px;line-height:1.55;color:var(--soft)}
+.lv h5{margin:0 0 4px;font-size:15px;color:var(--text)}
+.lv h5 span{font-family:var(--mono);color:var(--gold);margin-right:6px}
+.chip{display:inline-block;font-size:12px;line-height:1;padding:4px 6px;margin:6px 4px 0 0;background:var(--ink);color:var(--p2);border:1px solid var(--line)}
+
+/* ---------- sound cards ---------- */
+.snd{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin:18px 0}
+.sc{background:var(--panel);border:3px solid var(--ink);padding:12px 14px;box-shadow:4px 4px 0 rgba(0,0,0,.35)}
+.sc h5{margin:0;font-size:16px;display:flex;justify-content:space-between;gap:8px}
+.sc h5 small{font:12px var(--mono);color:var(--dim);font-weight:400}
+.sc p{font-size:13.5px;line-height:1.55;color:var(--soft);margin:4px 0 8px}
+.sc audio{width:100%;height:34px;margin-top:6px}
+.sc svg{background:var(--ink);border:1px solid var(--line);width:100%}
+
+/* ---------- bar charts ---------- */
+.bars{display:grid;gap:7px;margin:20px 0 8px}
+.bars>div{display:grid;grid-template-columns:150px minmax(0,1fr) 44px;gap:12px;align-items:center;font-size:13.5px}
+.bars>div>span:first-child{font-family:var(--mono);color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bars .bw{display:flex;align-items:center;gap:10px;min-width:0}
+.bars i{flex:none;display:block;height:16px;background:var(--p2);box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}
+.bars i.o{background:var(--p1)}
+.bars em{color:var(--dim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bars b{font-family:var(--mono);color:var(--gold);text-align:right}
+
+/* ---------- timeline ---------- */
+.tl{list-style:none;padding:0;margin:18px 0;border-left:4px solid var(--line)}
+.tl li{position:relative;padding:3px 0 3px 22px;margin:0;font-size:15px;line-height:1.5}
+.tl li::before{content:"";position:absolute;left:-8px;top:10px;width:12px;height:12px;background:var(--wall);border-top:2px solid var(--wall-top)}
+.tl li.big::before{background:var(--gold);border-top-color:#FFF0B0}
+.tl time{font-family:var(--mono);color:var(--gold);margin-right:10px}
+
+footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 40px;color:var(--dim);font-size:14px;text-align:center;line-height:1.8}
+
+@media (max-width:1100px){
+  .wrap{grid-template-columns:minmax(0,1fr)}
+  nav.toc{display:none}
+  details.mtoc{display:block;margin:26px 0 0;background:var(--panel);border:2px solid var(--line);padding:10px 14px}
+  details.mtoc summary{cursor:pointer;color:var(--gold);font-weight:700}
+  details.mtoc a{display:block;color:var(--soft);text-decoration:none;padding:3px 0;font-size:15px}
+  main{max-width:none}
+}
+@media (max-width:760px){
+  body{font-size:16px}
+  .hero-in{grid-template-columns:1fr;padding-top:36px;gap:24px}
+  .cols,.cols3,.snd,.legend{grid-template-columns:1fr}
+  .cols4{grid-template-columns:repeat(2,1fr)}
+  .gallery{grid-template-columns:1fr 1fr}
+  .lvgrid{grid-template-columns:1fr}
+  #lvPre,#lvTa{font-size:10.5px;overflow:auto}
+  .bars>div{grid-template-columns:110px minmax(0,1fr) 36px}
+  input[type=range]{width:130px}
+  #labFrame{width:130px!important}
+  .bars em{display:none}
+  h3{font-size:21px}
+  .part h2{font-size:26px}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#C9CFD6"/></marker>
+    <marker id="arrowg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#FFD34D"/></marker>
+  </defs>
+</svg>
+
+<header class="hero">
+  <div class="hero-in">
+    <div>
+      <div class="kicker">Together Home · 设计与实现图解</div>
+      <h1>《一起回家》<br>是怎么做出来的<small>一个双人合作像素小游戏，从规则到代码</small></h1>
+      <p>两个人用同一个键盘，一个控制橙色小狐狸，一个控制青色小兔子。每一关都要<strong>一起</strong>拿到钥匙、打开门、走进门。很多地方一个人去不了，只能合作。</p>
+      <p>这一页写给<strong>没做过游戏、但会写程序</strong>的人。前半讲“为什么这样设计”，后半讲“代码是怎么做到的”。不少图是<em>能动手玩的</em>：拖滑块、改关卡、听声音。</p>
+      <div class="stats">
+        <div class="stat"><b>9</b><span>个关卡</span></div>
+        <div class="stat"><b>~1950</b><span>行游戏代码（Rust）</span></div>
+        <div class="stat"><b>111</b><span>个自动测试，0.05 秒跑完</span></div>
+        <div class="stat"><b>0</b><span>张图片素材：全是代码画的方块</span></div>
+        <div class="stat"><b>0</b><span>个声音文件：全是代码算出来的</span></div>
+        <div class="stat"><b>60</b><span>步/秒，固定节拍</span></div>
+      </div>
+      <p class="note">源码：<a href="https://github.com/zhangbiao2009/together-home-game">github.com/zhangbiao2009/together-home-game</a>　·　大约 40 分钟读完</p>
+    </div>
+    <div class="shot-frame"><img src="img/title.png" alt="游戏标题画面：TOGETHER HOME，两个小角色站在地面上，右边是一扇门" width="1024" height="576"></div>
+  </div>
+  <canvas id="heroGround" aria-hidden="true"></canvas>
+</header>
+
+<div class="wrap">
+<nav class="toc" id="toc" aria-label="目录"></nav>
+<main>
+<details class="mtoc" id="mtoc"><summary>目录</summary></details>
+
+<section class="part" id="design">
+  <div class="num">PART 1</div>
+  <h2>第一部分 · 设计：先想清楚好玩在哪</h2>
+  <p>这一部分不讲代码。做游戏的第一步不是写程序，而是先定规则，再设计关卡，逼着玩家用上这些规则。</p>
+</section>
+
+<h3 id="rule"><span class="no">1.1</span>一条规则，三个动作</h3>
+<p class="lead">拿到钥匙，用钥匙开门，两个人都走进门，就过关。</p>
+<p>整个游戏就这一个目标。玩家也只有三个动作：<strong>向左走、向右走、跳</strong>。</p>
+<figure>
+  <div class="tw"><table>
+    <tr><th></th><th>向左</th><th>向右</th><th>跳</th><th>长什么样</th></tr>
+    <tr><td class="p1">玩家 1</td><td class="c"><kbd>A</kbd></td><td class="c"><kbd>D</kbd></td><td class="c"><kbd>W</kbd></td><td>橙色，尖尖的狐狸耳朵</td></tr>
+    <tr><td class="p2">玩家 2</td><td class="c"><kbd>←</kbd></td><td class="c"><kbd>→</kbd></td><td class="c"><kbd>↑</kbd></td><td>青色，长长的兔子耳朵</td></tr>
+  </table></div>
+  <p style="margin:0">另外还有三个键：<kbd>Enter</kbd> 开始或进入下一关，<kbd>R</kbd> 本关重来，<kbd>M</kbd> 开关声音。</p>
+  <figcaption>两个人各用键盘的一头。两个角色除了颜色不同，<b>耳朵形状也不一样</b>，就算分不清颜色也认得出谁是谁。</figcaption>
+</figure>
+<p>屏幕上还有这些东西：</p>
+<ul>
+  <li><strong>尖刺</strong>：碰到会“噗”一下消失，1 秒后回到起点。</li>
+  <li><strong>蘑菇</strong>：来回走，可以从上面踩扁。</li>
+  <li><strong>果子</strong>：可以不捡，过关时显示每人捡了几个。</li>
+  <li><strong>压力板和闸门</strong>：从第 4 关开始出现。</li>
+</ul>
+<p>过关画面会分别显示两个人死了几次、捡了几个果子。只是记个数，不排名，也没有分数。</p>
+<div class="box why"><span class="tag">为什么</span>
+  <p><strong>每关正好一屏（32 × 18 格），画面不跟着人移动。</strong>两个人看同一个屏幕，如果画面跟着人走，一个人跑远了，另一个就出屏了。整关放在一屏里，就不用处理这个问题，而且两个人都能看到全局，可以边看边商量怎么走。</p>
+</div>
+
+<h3 id="why-coop"><span class="no">1.2</span>为什么必须合作：跳多高是算好的</h3>
+<p class="lead">一个人能跳 2 格高。站在队友头上跳，能到 3 格。被队友往上“弹”一下，能到 5 格。关卡就用这几个高度来出题。</p>
+<p>游戏里一格是 16 像素，角色身高 14 像素。跳跃力度和重力是<em>特意</em>调出下面这几个结果的：</p>
+<figure>
+  <canvas id="cvHeights" class="px"></canvas>
+  <div class="cols3" style="margin-top:6px">
+    <div class="cap"><b>一个人跳</b><br>脚最高离地 39 像素<br>能上 2 格高的台子，3 格上不去</div>
+    <div class="cap"><b>叠罗汉</b>：站在队友头上跳<br>14 + 39 = 53 像素<br>能上 3 格，4 格上不去</div>
+    <div class="cap"><b>弹射</b>：两人一起跳，上面的人在最高点再跳一次<br>约 92 像素<br>能上 5 格，6 格上不去</div>
+  </div>
+  <figcaption>这几个数是实际算出来的。后面的<a href="#jump">跳跃实验室</a>可以自己跑一遍，<a href="#tests">测试</a>里也把它们固定成了检查项。</figcaption>
+</figure>
+<p>有了这把“尺子”，设计关卡就有依据了：</p>
+<ul>
+  <li>想让一个人自己能过：台阶不超过 <strong>2 格</strong>。</li>
+  <li>想让两个人必须叠罗汉：钥匙放在 <strong>3 格</strong>高的台子上，比如第 2、3 关。</li>
+  <li>想让玩家用上弹射：东西放到 <strong>4～5 格</strong>高，比如第 2 关最高的那个果子、第 9 关的钥匙台。</li>
+  <li>压力板是另一种必须两个人的设计：<strong>有人踩着板子，闸门才开</strong>，可踩板的人自己过不去。第 4～9 关都用到了。</li>
+</ul>
+<figure>
+  <img class="shot" src="img/action-stack.png" alt="第 2 关：青色兔子站在橙色狐狸头上" loading="lazy" width="1024" height="576">
+  <figcaption><b>第 2 关 Too High（这张截图是用网页版自动操作拍的）。</b>钥匙在左上角 3 格高的台子上。兔子先站到狐狸头上，再跳就够到了。</figcaption>
+</figure>
+<div class="box tip"><span class="tag">设计要点</span>
+  <p>“一个人肯定过不去”这种话很容易说错，玩家总能找到设计者没想到的跳法。所以每一关都配了测试：让电脑模拟一个人，<strong>把所有站位和所有跳法都试一遍</strong>，确认一个人确实拿不到钥匙。见 <a href="#brute">3.3</a>。</p>
+</div>
+
+<h3 id="levels"><span class="no">1.3</span>九关，每关教一样新东西</h3>
+<p class="lead">新东西第一次出现时，那一关只考它，后面的关再把学过的东西组合起来。</p>
+<div class="gallery">
+  <div class="lv"><a href="img/level-1.png"><img src="img/level-1.png" alt="第 1 关 First Steps 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>1</span>First Steps</h5>学走路、跳台阶、跳过尖刺坑。一个人就能拿到钥匙，但门要两个人都进去才算过关。<br><span class="chip">走</span><span class="chip">跳</span><span class="chip">尖刺</span><span class="chip">钥匙和门</span></div></div>
+  <div class="lv"><a href="img/level-2.png"><img src="img/level-2.png" alt="第 2 关 Too High 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>2</span>Too High</h5>钥匙在 3 格高的台子上，一个人站到另一个人头上去拿。最高的那个果子要用弹射才拿得到。<br><span class="chip">叠罗汉</span><span class="chip">弹射</span></div></div>
+  <div class="lv"><a href="img/level-3.png"><img src="img/level-3.png" alt="第 3 关 Mushroom Hall 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>3</span>Mushroom Hall</h5>学踩蘑菇。钥匙台上有两只蘑菇来回走，要叠罗汉跳上去，还得挑蘑菇走开的时候。<br><span class="chip">蘑菇</span><span class="chip">时机</span></div></div>
+  <div class="lv"><a href="img/level-4.png"><img src="img/level-4.png" alt="第 4 关 Hold the Gate 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>4</span>Hold the Gate</h5>一个人踩住压力板，另一个人过闸门。过去的人再踩对面的板子，把队友接过来。<br><span class="chip">压力板</span><span class="chip">闸门</span><span class="chip">轮流</span></div></div>
+  <div class="lv"><a href="img/level-5.png"><img src="img/level-5.png" alt="第 5 关 Clockwork 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>5</span>Clockwork</h5>蘑菇在小围栏里来回走，走到板子上时闸门开一会儿，要趁这时冲过去。也可以把蘑菇踩扁，那就得自己去踩板子了。<br><span class="chip">蘑菇踩板</span><span class="chip">节奏</span></div></div>
+  <div class="lv"><a href="img/level-6.png"><img src="img/level-6.png" alt="第 6 关 Trapdoor 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>6</span>Trapdoor</h5>闸门横着放就是活板门。一个人踩下板子，队友脚下的地板就打开，掉到下面去拿钥匙。<br><span class="chip">活板门</span></div></div>
+  <div class="lv"><a href="img/level-7.png"><img src="img/level-7.png" alt="第 7 关 Window 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>7</span>Window</h5>一个人站在板子上给队友当梯子，墙高处的“窗户”闸门就打开，上面的人从窗户跳过去。<br><span class="chip">梯子</span><span class="chip">压力板</span></div></div>
+  <div class="lv"><a href="img/level-8.png"><img src="img/level-8.png" alt="第 8 关 Mushroom Bridge 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>8</span>Mushroom Bridge</h5>闸门反过来用：尖刺坑上的桥本身就是闸门，关着时才能走。蘑菇一踩到板子，桥就打开。要趁蘑菇走开时过桥。<br><span class="chip">反着用闸门</span></div></div>
+  <div class="lv"><a href="img/level-9.png"><img src="img/level-9.png" alt="第 9 关 Home Stretch 截图" loading="lazy" width="1024" height="576"></a><div><h5><span>9</span>Home Stretch</h5>最后一关，前面学的全用上：踩蘑菇、踩板、活板门、当梯子、弹射。<br><span class="chip">综合</span></div></div>
+</div>
+<p>拿压力板来说，它在后面五关里每次都换一种用法：</p>
+<ul>
+  <li>第 4 关：一个人踩，一个人过。</li>
+  <li>第 5 关：让蘑菇去踩，闸门像钟摆一样一开一关。</li>
+  <li>第 6 关：闸门横过来，变成活板门。</li>
+  <li>第 7 关：一个人要同时当梯子、踩板子。</li>
+  <li>第 8 关：反过来，闸门关着的时候才是路。</li>
+</ul>
+<p>规则一直没变，只是同一个规则换着花样出题。</p>
+
+<h3 id="kind"><span class="no">1.4</span>对孩子宽容：失败的代价要小</h3>
+<p class="lead">死了不心疼，卡住了有办法，差一点没跳上也算跳上。</p>
+<p>合作游戏里，一个人失误常常会连累另一个。失败的代价太大，两个人就容易互相埋怨。设计文档里有一条“反目标”写得很直白：<strong>死亡不能让人沮丧，只是“重来一下”</strong>。所以这些规则都定得比较宽：</p>
+<div class="tw"><table>
+  <tr><th>规则</th><th>具体怎么做</th></tr>
+  <tr><td>不限命</td><td>碰到尖刺、掉出地图、被蘑菇从侧面碰到，就“噗”一下，<strong>1 秒</strong>后在本关起点重新出现。没有“游戏结束”。</td></tr>
+  <tr><td>随时重来</td><td>按 <kbd>R</kbd>，本关从头开始。</td></tr>
+  <tr><td>钥匙不会丢</td><td>拿钥匙的人死了，钥匙掉在原地。钥匙掉进尖刺或掉出地图，会自动回到一开始的位置。</td></tr>
+  <tr><td>闸门不夹人</td><td>闸门要关的时候，如果某一格里有人、有蘑菇或有掉在那里的钥匙，<strong>这一格先不关</strong>，等里面空了再关。</td></tr>
+  <tr><td>尖刺判定小一点</td><td>尖刺那一格只有下半截、左右各往里缩 2 像素的部分才算碰到，擦边过去不会死。</td></tr>
+  <tr><td>踩头不疼</td><td>跳到队友头上，队友只会被压扁一下（变矮变宽 0.2 秒），不会受伤。</td></tr>
+  <tr><td>差一点也能跳</td><td>走出平台边缘后 0.1 秒内按跳，还能跳起来；还没落地就提前 0.1 秒按了跳，落地时会自动起跳。见 <a href="#feel">2.5</a>。</td></tr>
+</table></div>
+
+<section class="part" id="build">
+  <div class="num">PART 2</div>
+  <h2>第二部分 · 实现：代码是怎么做到的</h2>
+  <p>从整体结构讲起，然后一个一个机制拆开讲：循环、地图、跳跃、碰撞、叠罗汉、蘑菇、闸门、声音、画面。代码片段都是从项目里摘的，注释改成了中文，有的地方做了简化。</p>
+</section>
+
+<h3 id="arch"><span class="no">2.1</span>代码分成两半</h3>
+<p class="lead">一半只管规则，是纯计算；另一半管窗口、画面和声音。管规则的那一半完全不知道屏幕和喇叭的存在。</p>
+<figure>
+<svg viewBox="0 0 840 300" role="img" aria-label="结构图：键盘到 main.rs 到 sim 世界，世界的状态和事件流向 render 和 audio，测试直接调用 sim">
+  <rect class="bx2" x="10" y="38" width="120" height="64"/>
+  <text x="70" y="64" text-anchor="middle" font-size="16" font-weight="700">键盘</text>
+  <text x="70" y="88" text-anchor="middle" font-size="12" class="mono dim">A D W ← → ↑</text>
+  <rect class="bx" x="170" y="30" width="200" height="80"/>
+  <text x="270" y="60" text-anchor="middle" font-size="16" font-weight="700" class="mono">main.rs</text>
+  <text x="270" y="86" text-anchor="middle" font-size="13" class="dim">窗口 · 读键盘 · 60 步/秒的节拍</text>
+  <rect x="430" y="14" width="400" height="118" fill="#1f2e22" stroke="#FFD34D" stroke-width="3"/>
+  <text x="630" y="42" text-anchor="middle" font-size="16" font-weight="700" class="gold">sim：规则（纯逻辑库）</text>
+  <text x="630" y="68" text-anchor="middle" font-size="14" class="mono">World::step(两个人的按键)</text>
+  <text x="630" y="92" text-anchor="middle" font-size="13">地图 · 物理 · 玩家 · 蘑菇 · 钥匙和门 · 闸门</text>
+  <text x="630" y="116" text-anchor="middle" font-size="12.5" class="dim">不碰窗口、键盘、声卡，也不看时钟</text>
+  <path class="ar" d="M130 70H166"/>
+  <path class="ar" d="M370 70H426"/>
+  <text x="398" y="60" text-anchor="middle" font-size="11" class="dim">按键</text>
+  <rect class="bx" x="150" y="206" width="250" height="70"/>
+  <text x="275" y="234" text-anchor="middle" font-size="15" font-weight="700" class="mono">render.rs</text>
+  <text x="275" y="258" text-anchor="middle" font-size="13" class="dim">把状态画成方块；事件变成粒子</text>
+  <rect class="bx" x="430" y="206" width="220" height="70"/>
+  <text x="540" y="234" text-anchor="middle" font-size="15" font-weight="700" class="mono">audio.rs + sfx.rs</text>
+  <text x="540" y="258" text-anchor="middle" font-size="13" class="dim">事件变成声音</text>
+  <rect class="bx2" x="680" y="206" width="150" height="70"/>
+  <text x="755" y="234" text-anchor="middle" font-size="15" font-weight="700" class="mono">tests/</text>
+  <text x="755" y="258" text-anchor="middle" font-size="13" class="dim">111 个测试</text>
+  <path class="ar" d="M480 132V170H275V202"/>
+  <path class="ar" d="M540 132V202"/>
+  <path class="arg" d="M755 206V136"/>
+  <text x="392" y="162" text-anchor="middle" font-size="12" class="dim">状态 + 事件</text>
+  <text x="763" y="176" font-size="12" class="gold">直接调用，不开窗口</text>
+</svg>
+<figcaption>箭头表示数据往哪流。<b>main.rs</b> 每一步把两个人的按键交给 <b>sim</b>，sim 算出新的世界，再把“这一步发生了什么”（事件）交给画面和声音。测试也是直接调用 sim。</figcaption>
+</figure>
+<p><code>sim</code> 是一个库，对外只有一个关键操作：告诉它“这一步两个人各按了哪些键”，它就把整个世界往前推 1/60 秒，并记下这一步发生了哪些事。它不读键盘、不画画、不放声音，也不知道现在几点。</p>
+<p>外面那一半（<code>main.rs</code>、<code>render.rs</code>、<code>audio.rs</code>）用 <a href="https://macroquad.rs/">macroquad</a> 这个 Rust 小游戏库开窗口、读键盘、画方块、放声音。</p>
+<div class="box why"><span class="tag">为什么这样分</span>
+  <ol>
+    <li><strong>好测试。</strong>测试代码直接调用 <code>World::step</code>，不用开窗口，一眨眼就能“玩”几万步。111 个测试 0.05 秒跑完。</li>
+    <li><strong>结果固定。</strong>sim 里没有随机数，也不受电脑快慢影响。同样的按键顺序，每次得到完全一样的结果。所以测试里写好的“按键剧本”每次都能原样重演。</li>
+    <li><strong>网页版和桌面版用的是同一份规则代码。</strong></li>
+  </ol>
+</div>
+<div id="lineBars" class="bars" aria-label="各文件行数"></div>
+<p class="note">各文件行数。<span style="color:var(--p2)">■</span> 规则（sim 和 sfx，纯计算）　<span style="color:var(--p1)">■</span> 窗口、画面、声音播放。最大的 <code>world.rs</code> 是“世界”本身，把下面这些机制串在一起。</p>
+<script type="text/plain" class="code" data-title="src/sim/world.rs · 世界前进一步（节选）">
+pub fn step(&mut self, inputs: [PlayerInput; 2]) {
+    self.events.clear();             // 上一步的事件清空
+    if self.complete { return; }     // 已经过关就不动了
+    self.frame += 1;
+    self.respawn_tick();             // 死了的人倒计时，到点回起点
+    self.move_players(inputs);       // 跑、跳、撞墙、叠罗汉
+    self.move_mushrooms();           // 蘑菇走路、掉头
+    self.mushroom_contacts(prev);    // 踩扁了蘑菇，还是被蘑菇碰死
+    self.check_hazards();            // 尖刺、掉出地图
+    self.update_key();               // 捡钥匙、钥匙跟着人走、钥匙掉落
+    self.collect_fruit();
+    self.update_gates();             // 压力板 → 闸门
+    self.check_door();               // 开门；两个人都进门就过关
+}
+</script>
+<p>一步之内，<strong>先移动，再检查碰到了什么</strong>，顺序是固定的。这一页后面的每一节，基本就是这里的某一行。</p>
+
+<h3 id="loop"><span class="no">2.2</span>游戏循环：不管屏幕多快，世界都是每秒 60 步</h3>
+<p class="lead">屏幕刷新有快有慢，但游戏世界每次只走 1/60 秒，一秒正好走 60 步。</p>
+<p>游戏像一本翻得飞快的翻页动画书，每一页叫一<strong>帧</strong>。程序就是一个停不下来的循环：读键盘，更新世界，画出来，等屏幕下一次刷新，再来一遍。</p>
+<p>问题是不同屏幕刷新的速度不一样：普通屏幕每秒 60 次，有的 120 次、144 次，网页偶尔还会卡一下。如果每帧都按“距离上一帧过了多久”去推世界，那么同一个跳跃在 144 Hz 屏幕上和 60 Hz 屏幕上会被切成不同的小段来算，跳出来的高度会差一点点。在一台电脑上刚好跳得过去的坑，换一台可能就跳不过去，测试也没法每次重现同样的结果。</p>
+<p>解决办法是<strong>固定步长加一个“存钱罐”</strong>：每一帧把真实过去的时间存进罐子；罐子里一攒够 1/60 秒，就取出 1/60 秒，让世界走一步。屏幕快，有的帧一步都不走；屏幕慢，一帧里走两步。世界本身永远一步 1/60 秒。</p>
+<figure>
+  <div class="ctl" id="loopBtns">
+    <button class="btn on" data-hz="60">60 Hz 屏幕</button>
+    <button class="btn" data-hz="144">144 Hz 屏幕</button>
+    <button class="btn" data-hz="30">30 Hz（很慢的电脑）</button>
+    <button class="btn" data-hz="hitch">60 Hz，中途卡了一下</button>
+  </div>
+  <div id="loopViz"></div>
+  <div class="readout" id="loopInfo"></div>
+  <figcaption>上面一排竖线是<b>屏幕刷新</b>（画一帧），下面每个小方块是<b>世界走的一步</b>。“存钱罐”就是代码里的 <code>acc</code>，图中金色细条表示它在每帧结束时还剩多少。</figcaption>
+</figure>
+<script type="text/plain" class="code" data-title="src/main.rs · 固定步长循环（节选）">
+const MAX_STEPS_PER_FRAME: u32 = 4;        // 卡顿后最多补 4 步
+
+// 每画一帧都会执行这里；dt = 离上一帧过了多少秒
+self.acc += dt.min(0.25);                  // 存进“存钱罐”
+let mut steps = 0;
+while self.acc >= DT && steps < MAX_STEPS_PER_FRAME {
+    world.step(read_inputs());             // 世界前进 1/60 秒
+    r.absorb(&world.events);               // 事件 → 粒子特效
+    self.audio.queue(&world.events);       // 事件 → 声音
+    self.acc -= DT;
+    steps += 1;
+}
+if self.acc >= DT {
+    self.acc = 0.0;                        // 补不完的就扔掉
+}
+</script>
+<div class="box why"><span class="tag">为什么最多补 4 步</span>
+  <p>如果电脑卡了半秒，按理说要一口气补 30 步，画面上人会突然闪到很远的地方，玩家什么都来不及反应。这里最多补 4 步，补不完就扔掉：卡顿时游戏会<strong>慢下来一点</strong>，但不会突然跳一大段。</p>
+</div>
+
+<h3 id="level-text"><span class="no">2.3</span>关卡就是一段文字</h3>
+<p class="lead">每一关是一个 32 列 × 18 行的文本文件，一个字符代表一格。要改关卡，改文字就行。</p>
+<div class="legend">
+  <div><code>#</code> 墙</div><div><code>.</code> 或空格：空地</div>
+  <div><code>1</code> <code>2</code> 两个玩家的出生点</div><div><code>K</code> 钥匙（每关一把）</div>
+  <div><code>D</code> 门（摆成一块，通常 2×2）</div><div><code>^</code> 尖刺</div>
+  <div><code>m</code> 蘑菇</div><div><code>f</code> 果子</div>
+  <div><code>P</code> 压力板</div><div><code>G</code> 闸门</div>
+</div>
+<figure>
+  <div class="ctl">
+    <label>看哪一关 <select id="lvSel"></select></label>
+    <button class="btn" id="lvEdit">✎ 改一改</button>
+    <button class="btn" id="lvReset">还原</button>
+  </div>
+  <div class="lvgrid">
+    <div><pre id="lvPre"></pre><textarea id="lvTa" spellcheck="false" hidden aria-label="关卡文本，可以编辑"></textarea></div>
+    <div><canvas id="lvCan" class="px"></canvas><div class="lvinfo" id="lvInfo">把鼠标移到左边的字符或右边的地图上，看看每一格是什么。</div></div>
+  </div>
+  <figcaption>左边是关卡文件原文（第一行 <code>name:</code> 是关卡名），右边是同一段文字画出来的样子。这里的绘图代码是照着游戏的 <code>render.rs</code> 翻译成 JavaScript 的，所以和游戏里看到的一样。点 <b>改一改</b> 可以直接编辑：把某个 <code>.</code> 改成 <code>^</code>，或者删掉 <code>K</code>，看看会有什么提示。</figcaption>
+</figure>
+<p>为什么是 32 × 18？每格 16 像素，32 × 16 = 512，18 × 16 = 288，所以一关就是一张 512 × 288 的小图，正好是 16:9。游戏先把世界画在这张小图上，再<strong>整数倍放大</strong>到窗口：1024 × 576 的窗口刚好放大 2 倍。具体见 <a href="#pixels">2.13</a>。</p>
+<p>读关卡的代码（解析器）很直接：一行一行、一个字符一个字符地看。不会动的东西（墙、尖刺、闸门）填进一个格子数组；会动或会被拿走的东西（人、钥匙、蘑菇、果子）只记下位置，开局时再变成一个个对象。</p>
+<script type="text/plain" class="code" data-title="src/sim/level.rs · 一个字符一个字符地读（节选，有简化）">
+for (row, (line_no, line)) in lines.iter().enumerate() {
+    for (col, ch) in line.chars().enumerate() {
+        let at = (col, row);
+        match ch {
+            '.' | ' ' => {}                                   // 空地
+            '#' => tiles[row * width + col] = Tile::Wall,
+            '^' => tiles[row * width + col] = Tile::Spike,
+            'G' => tiles[row * width + col] = Tile::Gate,
+            'K' => {
+                if key.replace(at).is_some() {                // 已经有一把钥匙了？
+                    return Err(here("more than one key (K)".into()));
+                }
+            }
+            'D' => door_cells.push(at),
+            'm' => mushrooms.push(at),
+            'f' => fruits.push(at),
+            'P' => plates.push(at),
+            // '1' 和 '2' 跟 'K' 一样，只能有一个……
+            other => return Err(here(format!("unknown character '{other}' ..."))),
+        }
+    }
+}
+</script>
+<p>读完以后还会做几项检查，每一项都会给出能看懂的错误信息（游戏里显示 <code>Level problem</code> 和出错的行号、列号）：</p>
+<ul>
+  <li>必须有 <code>1</code>、<code>2</code>、<code>K</code>，而且各只能有一个；至少要有一个 <code>D</code>。</li>
+  <li>有闸门 <code>G</code> 就必须有压力板 <code>P</code>，否则闸门永远打不开。</li>
+  <li>大小必须正好 32 × 18。这条是后来补上的。以前如果 <code>name:</code> 后面多了个空行、行尾多了空格，或者某一行短了一截，关卡照样能读进来，只是有一部分地图跑到屏幕外面，还没有任何提示。现在会直接报错，并提醒“是不是多了空行？行尾有空格？”</li>
+</ul>
+
+<h3 id="jump"><span class="no">2.4</span>跳跃：速度、重力，和一个可以玩的实验室</h3>
+<p class="lead">每走一步，重力把速度往下拉一点，速度再把位置挪一点。起跳，就是把速度一下子设成“向上 240”。</p>
+<p>先说坐标：屏幕坐标原点在左上角，<strong>y 越大越靠下</strong>。所以代码里“向上”的速度是<em>负数</em>。</p>
+<p>每个角色有位置 <code>(x, y)</code> 和速度 <code>(vx, vy)</code>，单位是“像素”和“像素/秒”。每一步（1/60 秒）做两件事：</p>
+<ol>
+  <li>速度加上重力：<code>vy = vy + 700 × 1/60</code>，也就是每步多往下 11.67。</li>
+  <li>位置加上速度：<code>y = y + vy × 1/60</code>。</li>
+</ol>
+<p>起跳那一步，把 <code>vy</code> 设成 <code>-240</code>。之后每一步向上的速度少 11.67，大约 20 步后变成 0，这就是最高点；再往后开始往下掉，越掉越快。</p>
+<figure>
+  <div id="jumpPlot"></div>
+  <figcaption><b>一次完整的跳跃，每个点是一帧。</b>横轴是第几帧，纵轴是脚离地多高。点在最高点附近最密，因为那里速度最慢；一共约 41 帧（0.68 秒）落回地面。最高 <b>39.17</b> 像素，比 2 格（32）高，比 3 格（48）低。</figcaption>
+</figure>
+<div class="tw"><table>
+  <tr><th>常量（<code>physics.rs</code>）</th><th>值</th><th>意思</th></tr>
+  <tr><td><code>TILE</code></td><td class="c">16</td><td>一格 16 像素</td></tr>
+  <tr><td><code>RUN_SPEED</code></td><td class="c">90</td><td>跑步速度：每秒 90 像素，约 5.6 格</td></tr>
+  <tr><td><code>GRAVITY</code></td><td class="c">700</td><td>重力：每秒让往下的速度增加 700</td></tr>
+  <tr><td><code>JUMP_VELOCITY</code></td><td class="c">240</td><td>起跳那一刻向上的速度</td></tr>
+  <tr><td><code>JUMP_CUT</code></td><td class="c">0.5</td><td>上升途中松开跳跃键：向上的速度砍掉一半（小跳）</td></tr>
+  <tr><td><code>MAX_FALL</code></td><td class="c">360</td><td>往下掉最快每秒 360 像素，不会越掉越快没有上限</td></tr>
+  <tr><td><code>COYOTE_FRAMES</code></td><td class="c">6</td><td>“土狼时间”：走出平台边缘后还能起跳的帧数</td></tr>
+  <tr><td><code>JUMP_BUFFER_FRAMES</code></td><td class="c">6</td><td>“跳跃缓冲”：落地前提前按跳也算数的帧数</td></tr>
+</table></div>
+<div class="box why"><span class="tag">小知识</span>
+  <p>中学物理的公式算出来的最高点是 240² ÷ (2 × 700) ≈ <strong>41.1</strong> 像素，游戏里实际是 <strong>39.17</strong>。差别在于游戏不是连续运动，而是一步一步跳着算的，每步都先减速度再移动，所以每步都少走了一点。这也说明，关卡要靠的这类数字<strong>得让代码真跑一遍</strong>，不能只靠公式算。</p>
+</div>
+
+<h4>跳跃实验室</h4>
+<p>下面这个实验室里的物理，是把游戏的 <code>player.rs</code> 和 <code>world.rs</code> 一行一行翻成 JavaScript 的，连 Rust 用的 32 位小数都模拟了，所以算出来的数字和游戏里分毫不差。试试三种跳法：</p>
+<figure id="lab">
+  <div class="ctl" id="labModes">
+    <button class="btn on" data-mode="single">一个人跳</button>
+    <button class="btn" data-mode="stack">叠罗汉跳</button>
+    <button class="btn" data-mode="launch">弹射</button>
+  </div>
+  <div class="ctl">
+    <label><span id="labParamName">按住跳跃键</span> <input type="range" id="labParam" min="1" max="30" value="30"> <b id="labParamV">30</b> 帧</label>
+    <button class="btn" id="labPlay">▶ 播放</button>
+    <label><input type="checkbox" id="labSlow"> 慢动作</label>
+  </div>
+  <canvas id="labCan" class="px"></canvas>
+  <div class="ctl" style="margin:10px 0 0"><label>拖动看每一帧：<input type="range" id="labFrame" min="0" max="79" value="0" style="width:260px"> 第 <b id="labFrameV">0</b> 帧</label></div>
+  <div class="readout" id="labOut"></div>
+  <div id="labChartWrap" hidden>
+    <div id="labChart" style="margin-top:12px"></div>
+  </div>
+  <figcaption><b>一个人跳</b>：试试只按 3 帧和按住 30 帧的区别。<b>叠罗汉</b>：青色兔子站在狐狸头上起跳。<b>弹射</b>：狐狸先起跳，把头上的兔子一起顶上去；滑块决定兔子<b>晚几帧</b>按跳。点下方柱状图里的柱子也能选。</figcaption>
+</figure>
+<div class="box story"><span class="tag">弹射的秘密</span>
+  <p>切到“弹射”，看柱状图：兔子按跳的时机不同，结果差别很大。</p>
+  <ul>
+    <li><strong>第 0～4 帧就按</strong>：兔子刚被顶离狐狸的头，还在“土狼时间”里，马上就跳起来了。但起跳的位置还很低，只到 57～70 像素。</li>
+    <li><strong>第 5～14 帧按</strong>：兔子在空中，土狼时间已经过了。这次按键先存进“跳跃缓冲”，可缓冲只有 6 帧，没等到兔子落脚就过期了。结果<strong>根本没跳</strong>，只是被狐狸顶到 53 像素。</li>
+    <li><strong>第 15～20 帧按</strong>：缓冲还没过期，狐狸就到了最高点，开始往下落，兔子在这一刻“落”到了它头上。缓冲里的那次跳马上生效，兔子从<strong>最高点</strong>再起跳：39 + 14 + 39 ≈ <strong>92</strong> 像素，够上 5 格。</li>
+    <li><strong>第 21～26 帧按</strong>：兔子刚在最高点落过脚，还在土狼时间里，跳得几乎一样高。</li>
+    <li><strong>第 27 帧以后</strong>：土狼时间和缓冲都过期了，没跳成。</li>
+  </ul>
+  <p>代码里<strong>没有任何一行专门写“在最高点二段跳”</strong>。它是“身体是实心的”、“土狼时间”、“跳跃缓冲”这几条简单规则凑在一起自然出现的。所以设计关卡时，要靠测试把它真实跑出来量一量，不能光靠想。</p>
+</div>
+
+<h3 id="feel"><span class="no">2.5</span>手感的三个小把戏</h3>
+<p class="lead">土狼时间、跳跃缓冲、短按小跳。三条加起来不到十行代码，却决定了操作“跟不跟手”。</p>
+<h4>① 土狼时间（coyote time）</h4>
+<p>名字来自动画片里那只追走鹃的郊狼：它跑出悬崖后会在半空停一下，低头一看才掉下去。游戏里，<strong>走出平台边缘后的 6 帧（0.1 秒）内按跳，照样能跳起来</strong>。人在平台边缘按跳，常常晚了一两帧；没有这条规则，玩家会觉得游戏“吞了”自己的按键。</p>
+<div id="coyoteViz"></div>
+<h4>② 跳跃缓冲（jump buffer）</h4>
+<p>反过来，人在快落地时也常常<strong>提前</strong>一点按跳。游戏把这次按键记住 6 帧，只要在这期间落了地，就马上起跳。</p>
+<div id="bufferViz"></div>
+<h4>③ 短按小跳</h4>
+<p>人还在往上升的时候就<strong>松开</strong>跳跃键，向上的速度会立刻砍掉一半，所以轻点一下是小跳，按住不放是大跳。玩家用按键的长短就能控制跳多高。</p>
+<figure>
+  <div id="hopPlot"></div>
+  <figcaption>按住跳跃键 3 帧、10 帧、30 帧，跳出来的高度分别是 <b>17.50</b>、<b>31.53</b>、<b>39.17</b> 像素（用上面的实验室算的，和游戏一致）。</figcaption>
+</figure>
+<script type="text/plain" class="code" data-title="src/sim/player.rs · 把这一步的按键变成速度（完整）">
+pub fn apply_input(&mut self, input: PlayerInput) -> bool {
+    let pressed = input.jump && !self.prev_jump;    // 这一步“刚按下”跳？
+    self.prev_jump = input.jump;
+
+    let dir = input.right as i8 - input.left as i8;  // -1 左，0 不动，1 右
+    self.vx = RUN_SPEED * dir as f32;
+    if dir != 0 { self.facing = dir; }
+
+    // 土狼时间：站在地上就充满 6，离地后每步减 1
+    self.coyote = if self.on_ground { COYOTE_FRAMES } else { self.coyote.saturating_sub(1) };
+    // 跳跃缓冲：刚按下就充满 6，之后每步减 1
+    self.jump_buffer = if pressed { JUMP_BUFFER_FRAMES } else { self.jump_buffer.saturating_sub(1) };
+
+    let jumped = self.jump_buffer > 0 && self.coyote > 0;   // 两个都没过期 → 跳！
+    if jumped {
+        self.vy = -JUMP_VELOCITY;
+        self.jump_buffer = 0;
+        self.coyote = 0;
+        self.jumping = true;
+        self.on_ground = false;
+    }
+    if self.jumping && !input.jump && self.vy < 0.0 {  // 上升中松手 → 小跳
+        self.vy *= JUMP_CUT;
+        self.jumping = false;
+    }
+    if self.vy >= 0.0 { self.jumping = false; }
+    self.vy = (self.vy + GRAVITY * DT).min(MAX_FALL);  // 重力，有上限
+    jumped
+}
+</script>
+<p>注意，土狼时间和跳跃缓冲其实用的是<strong>同一个判断</strong>：“最近 6 帧内按过跳”并且“最近 6 帧内站在地上过”，两个同时成立就起跳。前者照顾按早了的情况，后者照顾按晚了的情况。</p>
+
+<h3 id="collide"><span class="no">2.6</span>碰撞：盒子撞墙</h3>
+<p class="lead">人、蘑菇、钥匙在规则里都只是一个长方形盒子。移动时先横着走，撞墙就贴着墙停下；再竖着走，撞到了也贴着停下。</p>
+<p>每个东西的“身体”就是一个和坐标轴对齐的长方形（游戏里叫 AABB）：左上角 <code>(x, y)</code>，宽 <code>w</code>，高 <code>h</code>。角色是 12 × 14，比一格（16 × 16）窄一点，所以能轻松钻进一格宽的缝。画出来的耳朵不算在身体里。</p>
+<p>地图是格子，所以“这个位置在哪一格”很好算：<code>列 = floor(x / 16)</code>，<code>行 = floor(y / 16)</code>。</p>
+<figure>
+  <canvas id="cvCollide" class="px"></canvas>
+  <div class="cols" style="margin-top:6px">
+    <div class="cap"><b>① 先横着走</b>：往右挪，看盒子右边缘碰到的那一列（金色格子），有墙就把盒子推回来，正好贴着墙。</div>
+    <div class="cap"><b>② 再竖着走</b>：往下挪，看脚底碰到的那一行，有墙就贴着墙面停下。往下走被挡住，就说明<b>站在地上</b>了。</div>
+  </div>
+  <figcaption>虚线框是“如果不检查会走到哪”，实心的是检查以后的真实位置。</figcaption>
+</figure>
+<ul>
+  <li><strong>为什么横竖分开？</strong>斜着撞进墙角时，很难判断先撞到的是哪面墙。分成两次就简单了：横着只管左右的墙，竖着只管上下的墙。顺便还有个好处，人贴着墙往下掉时会自然地“滑”下去。</li>
+  <li><strong>怎么知道站在地上？</strong>往下走的时候被挡住，就是站在地上。<code>on_ground</code> 就是这么来的，土狼时间也要用到它。</li>
+  <li><strong>防止穿墙</strong>：一次最多挪 8 像素（半格），挪得多就拆成几小步。正常情况下最快也就每步 6 像素（掉落极速 360 ÷ 60），这条是保险，保证再快也不会一步跳过一堵 16 像素厚的墙。</li>
+</ul>
+<script type="text/plain" class="code" data-title="src/sim/physics.rs · 横着移动一个盒子（完整）">
+pub fn move_x(level: &Level, b: &mut Aabb, dx: f32) -> bool {
+    let mut remaining = dx;
+    while remaining != 0.0 {
+        let step = remaining.clamp(-MAX_SUBSTEP, MAX_SUBSTEP);   // 一次最多 8 像素
+        remaining -= step;
+        b.x += step;
+        let rows = tile_index(b.y)..=tile_index(b.bottom() - EPS); // 盒子占了哪几行
+        if step > 0.0 {
+            let col = tile_index(b.right() - EPS);                // 右边缘在哪一列
+            if rows.clone().any(|r| is_wall(level, col, r)) {
+                b.x = col as f32 * TILE - b.w;                    // 贴着墙的左面
+                return true;
+            }
+        } else {
+            let col = tile_index(b.x);                            // 左边缘在哪一列
+            if rows.clone().any(|r| is_wall(level, col, r)) {
+                b.x = (col + 1) as f32 * TILE;                    // 贴着墙的右面
+                return true;
+            }
+        }
+    }
+    false
+}
+</script>
+<p class="note"><code>EPS</code> 是 0.001。站在地上的人，脚底正好在地面那一行的上边缘，比如 y = 272。算“盒子占了哪几行”时先减去这一点点，脚底就算在上一行，而不是地面那一行。少了它，站在地上的人往旁边走时，会被当成脚陷进了地面，一步也走不动。</p>
+
+<h3 id="solid"><span class="no">2.7</span>两个人是实心的</h3>
+<p class="lead">两个人对彼此来说也像墙一样：会互相挡住，可以站在头上，会被驮着走，也会被顶上天。合作玩法基本都靠这条。</p>
+<figure>
+  <canvas id="cvSolid" class="px"></canvas>
+  <div class="cols4" style="margin-top:6px">
+    <div class="cap"><b>挡住</b><br>走过去会被队友挡住</div>
+    <div class="cap"><b>踩头</b><br>落在头上就站住；落得快，下面的人会被压扁一下</div>
+    <div class="cap"><b>驮着走</b><br>下面的人走，上面的人跟着走</div>
+    <div class="cap"><b>顶上去</b><br>下面的人起跳，把上面的人一起往上顶</div>
+  </div>
+</figure>
+<p>实现的关键是<strong>谁先动</strong>。每一步开始时先看看：有没有人正站在另一个人头上？有的话，<strong>先动下面的人，再动上面的人</strong>：</p>
+<ul>
+  <li>下面的人往右走了 1.5 像素，就把上面的人也往右带 1.5 像素，这就是驮着走。</li>
+  <li>下面的人往上跳，就会撞上上面的人的脚，把他往上推，并把自己向上的速度交给他，这就是顶上去。如果上面的人头顶有天花板推不动，下面的人就在他脚下停住。</li>
+  <li>往下落时和队友重叠了，就贴着他的头顶停下，算作“站在地上”，所以站在队友头上也能起跳。落得太快（每秒超过 100 像素），下面的人会被压扁 0.2 秒，只是样子变一下。</li>
+</ul>
+<script type="text/plain" class="code" data-title="src/sim/world.rs · move_players 里竖直方向的部分（节选）">
+let blocked = move_y(level, &mut me.body, dy);          // 先和墙比
+let mut landed = blocked && dy > 0.0;
+if solid && penetrates(&me.body, &other.body) {         // 再和队友比
+    if dy > 0.0 {
+        // 往下落，碰到队友 → 站在他头上
+        me.body.y = other.body.y - me.body.h;
+        me.vy = 0.0;
+        landed = true;
+        if vy > SQUASH_MIN_VY { other.squash = SQUASH_FRAMES; }   // 压扁一下
+    } else if dy < 0.0 {
+        // 往上走，顶到队友 → 推他上去
+        let need = other.body.bottom() - me.body.y;
+        let before = other.body.y;
+        move_y(level, &mut other.body, -need);
+        if before - other.body.y < need - 0.001 {
+            me.body.y = other.body.bottom();             // 他顶到天花板了，我停下
+            me.vy = 0.0;
+        } else {
+            other.vy = other.vy.min(vy);                 // 弹射：他拿到我的上升速度
+            other.on_ground = false;
+        }
+    }
+}
+me.on_ground = landed;
+</script>
+<div class="box warn"><span class="tag">一个容易忽略的情况</span>
+  <p>两个人死后重生的位置可能挨得很近。如果重生时两个人的身体叠在一起，又都是“实心”的，就会卡死。所以规则是：<strong>如果开始这一步时两人已经重叠，这一步就互相穿过去</strong>，分开以后再恢复实心。</p>
+</div>
+
+<h3 id="mushroom"><span class="no">2.8</span>蘑菇：最简单的“敌人”</h3>
+<p class="lead">蘑菇慢慢地走，碰到墙或走到台子边上就掉头。从上面踩它，它就扁了，你会被弹起来；从侧面碰到它，你就“噗”了。</p>
+<figure>
+  <canvas id="cvMush" class="px"></canvas>
+  <div class="cols" style="margin-top:6px">
+    <div class="cap"><b>巡逻</b>：每一步看一眼前脚下面一点点（红点）。那里不是实心的，就说明前面是悬崖，掉头。撞到墙也掉头。</div>
+    <div class="cap"><b>踩还是被碰</b>：从上面<b>落下来</b>（绿色区域）就是踩扁；其他方向碰到（红色）就是被碰死。</div>
+  </div>
+</figure>
+<ul>
+  <li><strong>慢</strong>：蘑菇每秒走 24 像素，人跑起来是 90。孩子有足够时间看准再跳。</li>
+  <li><strong>会掉头</strong>：所以它会一直在一个平台上来回走，不会自己走下悬崖。第 5、8、9 关就是利用这一点，把蘑菇关在一个小围栏里，让它像钟摆一样来回踩压力板。</li>
+  <li><strong>踩扁的判定</strong>：人<em>正在往下落</em>，而且<em>上一步时脚底在蘑菇顶上面</em>（最多低 2 像素也算）。踩扁后人以每秒 200 像素的速度弹起来，比正常起跳（240）稍低一点。</li>
+</ul>
+<div class="box story"><span class="tag">试玩时发现的 bug</span>
+  <p>试玩时发现：<strong>一脚同时踩在两只挨着的蘑菇上，一只扁了，自己却死了。</strong>应该两只都踩扁才对。</p>
+  <p>原因出在一个循环里。代码一只一只地检查蘑菇。第一只：人正在往下落，判定为踩扁，然后立刻把人的速度改成向上弹（<code>vy = -200</code>）。接着检查第二只，问“人正在往下落吗？”，速度已经被改成向上了，回答是“没有”，于是这次接触被当成从侧面碰到，人就死了。</p>
+  <p>修法：<strong>进循环之前</strong>先把每个人“是不是正在往下落”记下来，循环里都用这份记录，不再看被改过的速度。</p>
+  <p>修之前先写了一个测试，把这个场景原样搭出来：两只蘑菇相隔 2 像素，人横跨在中间往下落。先确认这个测试<strong>失败</strong>（说明它真的抓到了这个 bug），再改代码，看它变成通过。</p>
+</div>
+<script type="text/plain" class="code" data-diff="1" data-title="src/sim/world.rs · 修复两只蘑菇的 bug（提交 8ed5689，真实的改动）">
+ fn mushroom_contacts(&mut self, prev_bottoms: [f32; 2]) {
++    // Judge stomps by how each player was moving before any bounce this
++    // step, so landing on two mushrooms at once squashes both.
++    let falling = self.players.each_ref().map(|p| p.vy > 0.0);
+     let mut to_kill = Vec::new();
+     for m in self.mushrooms.iter_mut().filter(|m| m.alive()) {
+         for (i, p) in self.players.iter_mut().enumerate() {
+             if !p.alive() || !p.body.overlaps(&m.body) {
+                 continue;
+             }
+-            if p.vy > 0.0 && prev_bottoms[i] <= m.body.y + 2.0 {
++            if falling[i] && prev_bottoms[i] <= m.body.y + 2.0 {
+                 m.squashed = MUSHROOM_SQUASH_FRAMES;
+                 p.vy = -STOMP_BOUNCE;          // ← 就是这一行，改掉了下一只蘑菇看到的速度
+</script>
+<p>这种 bug 很常见：<strong>在循环里改了某个值，而循环后面的判断还要用这个值。</strong>写游戏时，一步之内往往有好几样东西同时发生，这类问题会经常碰到。</p>
+
+<h3 id="key-door"><span class="no">2.9</span>钥匙、门、果子和死亡</h3>
+<p class="lead">钥匙只有一把，谁碰到就归谁。拿着钥匙碰到门，门就开了；两个人都站进门里，就过关。</p>
+<figure>
+<svg viewBox="0 0 840 250" role="img" aria-label="钥匙的状态图">
+  <rect class="bx" x="14" y="30" width="190" height="64"/>
+  <text x="109" y="58" text-anchor="middle" font-size="15" font-weight="700">在原位</text>
+  <text x="109" y="80" text-anchor="middle" font-size="12.5" class="dim">上下轻轻浮动</text>
+  <rect class="bx" x="322" y="30" width="196" height="64" style="stroke:#FFD34D"/>
+  <text x="420" y="58" text-anchor="middle" font-size="15" font-weight="700" class="gold">被人拿着</text>
+  <text x="420" y="80" text-anchor="middle" font-size="12.5" class="dim">飘在这个人头顶上</text>
+  <rect class="bx" x="322" y="166" width="196" height="64"/>
+  <text x="420" y="194" text-anchor="middle" font-size="15" font-weight="700">掉在地上</text>
+  <text x="420" y="216" text-anchor="middle" font-size="12.5" class="dim">先往下掉，落地后停住</text>
+  <rect x="636" y="30" width="190" height="64" fill="#2a2414" stroke="#C98A4B" stroke-width="2"/>
+  <text x="731" y="58" text-anchor="middle" font-size="15" font-weight="700">用掉了</text>
+  <text x="731" y="80" text-anchor="middle" font-size="12.5" class="dim">门打开</text>
+  <path class="ar" d="M204 62H318"/>
+  <text x="261" y="52" text-anchor="middle" font-size="12.5">有人碰到</text>
+  <path class="ar" d="M518 62H632"/>
+  <text x="575" y="52" text-anchor="middle" font-size="12.5">拿着它碰到门</text>
+  <path class="ar" d="M400 94V162"/>
+  <text x="392" y="132" text-anchor="end" font-size="12.5">拿钥匙的人死了</text>
+  <path class="ar" d="M444 162V98"/>
+  <text x="452" y="132" font-size="12.5">有人碰到</text>
+  <path class="ar" d="M322 210H109V98"/>
+  <text x="215" y="200" text-anchor="middle" font-size="12.5">掉进尖刺 / 掉出地图</text>
+  <text x="215" y="228" text-anchor="middle" font-size="11.5" class="dim">自动回到原位，不会卡关</text>
+</svg>
+<figcaption>钥匙一共只有这四种状态。还有一个细节：钥匙落地以后，如果脚下的活板门打开了，它会接着往下掉。</figcaption>
+</figure>
+<ul>
+  <li><strong>门</strong>：只要拿钥匙的人碰到门，门就开了，钥匙也就用掉了。门开着的时候，<strong>两个人</strong>身体的中心都在门框里、脚也在门框范围内，就算过关。只进去一个人不算，这就是“一起回家”。</li>
+  <li><strong>果子</strong>：碰到就捡起来，记在捡的人名下。过关画面分别显示两个人各捡了几个。</li>
+  <li><strong>死亡</strong>：碰到尖刺、掉出地图底部、从侧面碰到蘑菇，这三种情况会死。死后 60 帧（1 秒）回到本关起点；如果拿着钥匙，钥匙掉在死的地方。</li>
+</ul>
+<figure style="max-width:520px">
+  <canvas id="cvSpike" class="px"></canvas>
+  <figcaption><b>尖刺的“危险区”</b>（红框）：只是这一格的下半截，左右还各缩进 2 像素。人从尖刺上面擦过去，或者站在旁边一格，都不会死。这是故意定得宽一点。</figcaption>
+</figure>
+
+<h3 id="gates"><span class="no">2.10</span>压力板和闸门</h3>
+<p class="lead">闸门打开，其实就是把地图上那一格从“关着的闸门”换成“开着的闸门”。碰撞的代码一行都不用改。</p>
+<script type="text/plain" class="code" data-title="src/sim/level.rs · 地图上每一格可能是什么">
+pub enum Tile {
+    Empty,
+    Wall,
+    Spike,
+    Gate,       // 关着的闸门：实心
+    GateOpen,   // 开着的闸门：能穿过去
+}
+
+impl Tile {
+    /// 挡不挡人、蘑菇和钥匙？碰撞代码只问这一句。
+    pub fn is_solid(self) -> bool {
+        matches!(self, Tile::Wall | Tile::Gate)
+    }
+}
+</script>
+<p>上一节的 <code>move_x</code>、<code>move_y</code> 只会问 <code>is_solid()</code>。所以闸门一开，人、蘑菇、钥匙会自动从那一格穿过去，碰撞代码完全不用知道闸门这回事。这是这次加新功能时最省事的地方：<strong>新东西用旧的规则表达出来</strong>，就不用到处改代码。</p>
+<figure>
+  <canvas id="cvGates" class="px"></canvas>
+  <div class="cols3" style="margin-top:6px">
+    <div class="cap"><b>① 没人踩</b><br>压力板是红的，闸门是实心的墙</div>
+    <div class="cap"><b>② 有人踩住</b><br>板子变绿、陷下去，闸门全部打开</div>
+    <div class="cap"><b>③ 人离开板子</b><br>闸门要关；还有人在的那一格<b>先不关</b>，等人走了再关</div>
+  </div>
+</figure>
+<p>规则只有三条：</p>
+<ol>
+  <li><strong>踩板</strong>：活着的人或蘑菇，碰到压力板那一格最下面 3 像素高的区域，就算踩住了。掉在地上的钥匙不算。</li>
+  <li><strong>一关只有一组</strong>：任何一块板被踩住，这一关<em>所有</em>闸门一起打开。孩子不用去记“哪块板连着哪扇门”。代价是能出的题型少一些，九关里每关只有一组闸门。</li>
+  <li><strong>不夹人</strong>：闸门要关的时候，一格一格地看，那一格里有人、有蘑菇或者有掉落的钥匙，就先不关。</li>
+</ol>
+<div class="cols3">
+  <figure style="margin:0"><img class="shot" src="img/action-gate.png" alt="第 4 关：狐狸踩着板子，兔子穿过打开的闸门" loading="lazy" width="1024" height="576"><figcaption><b>第 4 关</b>：狐狸踩着板子（脚下的绿条），闸门打开，兔子穿过去。</figcaption></figure>
+  <figure style="margin:0"><img class="shot" src="img/action-trapdoor.png" alt="第 6 关：兔子从打开的活板门掉下去" loading="lazy" width="1024" height="576"><figcaption><b>第 6 关</b>：闸门横着放就是活板门。狐狸一踩板，兔子就掉到下面一层。</figcaption></figure>
+  <figure style="margin:0"><img class="shot" src="img/action-clock.png" alt="第 5 关：左下角的蘑菇站在压力板上，中间的闸门打开" loading="lazy" width="1024" height="576"><figcaption><b>第 5 关</b>：蘑菇走到左下角的板子上，中间的闸门就开了。</figcaption></figure>
+</div>
+<script type="text/plain" class="code" data-title="src/sim/world.rs · update_gates（节选）">
+// 谁在踩板：活着的人 + 活着的蘑菇
+let mut bodies: Vec<Aabb> = self.players.iter().filter(|p| p.alive()).map(|p| p.body).collect();
+bodies.extend(self.mushrooms.iter().filter(|m| m.alive()).map(|m| m.body));
+for (pressed, plate) in self.plates_pressed.iter_mut().zip(&self.plates) {
+    *pressed = bodies.iter().any(|b| b.overlaps(plate));
+}
+self.gates_open = self.plates_pressed.iter().any(|&p| p);   // 任何一块被踩 → 全开
+
+// 掉在地上的钥匙虽然不能踩板，但也不能被闸门夹住
+if !self.key.used && self.key.holder.is_none() {
+    bodies.push(self.key.body);
+}
+for &(c, r) in &self.gate_cells {
+    let tile = &mut self.level.tiles[r * width + c];
+    if self.gates_open && *tile == Tile::Gate {
+        *tile = Tile::GateOpen;                                 // 开
+    } else if !self.gates_open && *tile == Tile::GateOpen {
+        let cell = Aabb::new(c as f32 * TILE, r as f32 * TILE, TILE, TILE);
+        if !bodies.iter().any(|b| b.overlaps(&cell)) {
+            *tile = Tile::Gate;                                 // 里面没东西才关
+        }
+    }
+}
+</script>
+<div class="box story"><span class="tag">测试发现的设计漏洞</span>
+  <p>“不夹人”这条规则带来一个副作用：如果压力板<strong>紧挨着闸门</strong>，一个人可以先踩住板子让闸门打开，再往前走一步进到闸门格子里。他离开了板子，可闸门不会夹人，就关不上，于是他一个人就过去了，根本不需要队友。</p>
+  <p>这个漏洞是检查测试本身时发现的：故意把一关的板子挪到闸门旁边，看“一个人过不去”的测试会不会报错。结果测试没报错，因为当时它只试了各种跳法，没试“直接走过去”。于是给测试补上了“直接走”，README 里也加了一条出关卡的提醒：<strong>压力板和闸门之间至少隔一格空地</strong>（至少在玩家走过来的那一侧）。详见 <a href="#mutate">3.4</a>。</p>
+</div>
+
+<h3 id="events"><span class="no">2.11</span>事件：规则那一半不管声音和特效</h3>
+<p class="lead">规则那一半不放声音、不画特效，只往一个列表里记下“这一步发生了什么”。画面和声音各自去读这个列表。</p>
+<figure>
+<svg viewBox="0 0 840 190" role="img" aria-label="事件流向：World::step 产生事件列表，render 把事件变成粒子，audio 把事件变成声音">
+  <rect x="10" y="62" width="200" height="66" fill="#1f2e22" stroke="#FFD34D" stroke-width="3"/>
+  <text x="110" y="92" text-anchor="middle" font-size="15" font-weight="700" class="mono gold">World::step</text>
+  <text x="110" y="114" text-anchor="middle" font-size="12.5" class="dim">一边算规则，一边记事</text>
+  <rect class="bx2" x="270" y="20" width="250" height="150"/>
+  <text x="395" y="44" text-anchor="middle" font-size="13" class="dim">world.events（每步清空）</text>
+  <text x="290" y="72" font-size="13" class="mono">Jumped { player: 1 }</text>
+  <text x="290" y="96" font-size="13" class="mono">MushroomStomped { x, y }</text>
+  <text x="290" y="120" font-size="13" class="mono">FruitTaken { player: 0, x, y }</text>
+  <text x="290" y="144" font-size="13" class="mono dim">……</text>
+  <path class="ar" d="M210 95H266"/>
+  <rect class="bx" x="590" y="20" width="240" height="64"/>
+  <text x="710" y="46" text-anchor="middle" font-size="14" font-weight="700" class="mono">render.absorb()</text>
+  <text x="710" y="68" text-anchor="middle" font-size="12.5" class="dim">烟雾、闪光、碎屑粒子</text>
+  <rect class="bx" x="590" y="106" width="240" height="64"/>
+  <text x="710" y="132" text-anchor="middle" font-size="14" font-weight="700" class="mono">audio.queue()</text>
+  <text x="710" y="154" text-anchor="middle" font-size="12.5" class="dim">每种声音一帧最多响一次</text>
+  <path class="ar" d="M520 70H586"/>
+  <path class="ar" d="M520 128H586"/>
+</svg>
+</figure>
+<div class="tw"><table>
+  <tr><th>事件</th><th>画面</th><th>声音</th></tr>
+  <tr><td><code>Jumped</code> 起跳</td><td>—</td><td>jump</td></tr>
+  <tr><td><code>MushroomStomped</code> 踩扁蘑菇</td><td>奶油色碎屑</td><td>stomp</td></tr>
+  <tr><td><code>Squashed</code> 队友被压扁</td><td>（压扁的样子由状态决定）</td><td>squash</td></tr>
+  <tr><td><code>Died</code> “噗”</td><td>灰白色烟雾</td><td>death</td></tr>
+  <tr><td><code>FruitTaken</code> 捡果子</td><td>金色闪光</td><td>fruit</td></tr>
+  <tr><td><code>KeyTaken</code> 拿到钥匙</td><td>—</td><td>key</td></tr>
+  <tr><td><code>DoorOpened</code> 开门</td><td>（门的样子由状态决定）</td><td>door-open</td></tr>
+  <tr><td><code>GateOpened</code> / <code>GateClosed</code></td><td>—</td><td>gate-open / gate-close</td></tr>
+  <tr><td><code>LevelComplete</code> 过关</td><td>过关画面</td><td>clear</td></tr>
+</table></div>
+<p>这样做的好处：</p>
+<ul>
+  <li>规则代码保持“纯”，可以照常测试。</li>
+  <li>测试还可以直接检查事件。上面那个两只蘑菇的测试，就是数一数这几步里出现了几次 <code>MushroomStomped</code>、有没有 <code>Died</code>。</li>
+  <li>想加新的特效或声音，只改画面或声音那一边，不用碰规则。</li>
+</ul>
+<p>粒子特效本身很简单：在事件发生的位置撒一圈小方块，每个方向略微随机，每帧移动、减速（速度乘 0.92）、变淡，到时间就消失。这里用到了随机数，但没关系，因为粒子只是看的，不影响规则。</p>
+
+<h3 id="sound"><span class="no">2.12</span>声音是算出来的</h3>
+<p class="lead">游戏里的 10 个音效都不是录音文件，而是游戏一启动，用几十行数学现算出来的。</p>
+<p>先说声音是什么：空气在振动。数字声音就是一长串数字，每个数在 -1 到 1 之间，表示那一瞬间喇叭的纸盆被推出去多少。这个游戏每秒用 22050 个数（叫采样率）。<strong>音高</strong>就是波形每秒重复多少次，单位是赫兹（Hz），数字越大声音越尖。</p>
+<p>老式游戏机的声音芯片只能发出几种简单的波形，这个游戏也只用这几种：</p>
+<figure>
+  <div class="cols4" id="waveShapes"></div>
+  <figcaption><b>方波</b>声音明亮，像老游戏机。<b>细方波</b>（只有 25% 的时间在高处）更尖更“薄”。<b>三角波</b>柔和，像吹口哨。<b>噪声</b>是随机数，听起来像“嚓”“噗”。</figcaption>
+</figure>
+<p>每个音效就是用这几种波形搭出来的。有三个“调料”：</p>
+<ul>
+  <li><strong>滑音</strong>：音高从 <code>f0</code> 滑到 <code>f1</code>。起跳声从 280 Hz 往上滑到 560 Hz，听起来就是“往上”；死亡声往下滑，听起来就是“完了”。</li>
+  <li><strong>包络</strong>：音量怎么变化。先用 4 毫秒从 0 升上去（直接从最大音量开始会有“咔”一声），然后一路匀速减弱，到结尾正好是 0。</li>
+  <li><strong>串和叠</strong>：几个音一个接一个响，就是琶音，比如拿到钥匙、过关；几层声音同时响，比如“噪声 + 方波”，就是踩扁蘑菇的“噗叽”。</li>
+</ul>
+<figure>
+  <div id="glideViz"></div>
+  <figcaption><b>起跳声的配方</b>：细方波，音高（金色线）从 280 Hz 滑到 560 Hz；音量（青色线）4 毫秒升满，然后在 0.13 秒内减到 0。</figcaption>
+</figure>
+<script type="text/plain" class="code" data-title="src/sfx.rs · 音效配方（节选）">
+pub fn synth(s: Sfx) -> Vec<f32> {
+    let (raw, peak) = match s {
+        // 细方波，280 Hz 滑到 560 Hz，0.13 秒：音调往上走 = 往上跳
+        Sfx::Jump => (seq(&[n(THIN, 280.0, 560.0, 0.13)]), 0.3),
+        // 噪声“嚓” + 往下滑的方波“咚”，叠在一起
+        Sfx::Stomp => (
+            mix(&[seq(&[n(Wave::Noise, 3000.0, 800.0, 0.09)]), seq(&[n(SQ, 360.0, 110.0, 0.14)])]),
+            0.45,
+        ),
+        // 四个音接连响：C5 E5 G5 C6，大三和弦 = 胜利
+        Sfx::Clear => (
+            seq(&[n(SQ, 523.0, 523.0, 0.09), n(SQ, 659.0, 659.0, 0.09),
+                  n(SQ, 784.0, 784.0, 0.09), n(SQ, 1047.0, 1047.0, 0.33)]),
+            0.45,
+        ),
+        // ……其余 7 个同理
+    };
+    finish(raw, peak)   // 统一音量，结尾再淡出一点，防止“咔”声
+}
+</script>
+<script type="text/plain" class="code" data-title="src/sfx.rs · 算出每一个采样（节选）">
+let f = note.f0 * (note.f1 / note.f0).powf(t);       // 这一刻的音高：从 f0 滑到 f1
+phase = (phase + f / SR).fract();                     // 波形走到一个周期的哪里了（0～1）
+let v = match note.wave {
+    Wave::Pulse(duty) => if phase < duty { 1.0 } else { -1.0 },   // 方波
+    Wave::Triangle => 1.0 - 4.0 * (phase - 0.5).abs(),            // 三角波
+    Wave::Noise => held,                                // 每过一个周期换一个“随机”数
+};
+let env = (i as f32 / attack).min(1.0) * (1.0 - t);   // 包络：4 毫秒升起，然后匀速减弱
+v * env
+</script>
+<p>噪声用的“随机数”其实是一个固定公式算出来的伪随机数，每次启动都一样，所以同一个音效每次听起来完全相同，也能写测试检查。</p>
+<p>算好的数字再按标准 WAV 格式（44 字节文件头 + 一串 16 位整数）在内存里拼成一个“文件”，交给 macroquad，就像读了一个声音文件一样。下面的播放器放的，就是用同一个函数写出来的 WAV：</p>
+<div class="snd" id="sndCards"></div>
+<p class="note">每张卡片上面的小图是整段声音的音量轮廓，下面是放大后的 10 毫秒原始波形，能看出方波、三角波和噪声的形状。</p>
+<p>声音也有测试（<code>tests/sfx.rs</code>）：每个音效长度在 0.05～0.8 秒之间；音量峰值在 0.2～0.6 之间，不会太吵；最后 20 个采样接近 0，结尾不会“咔”一声；10 个音效互不相同；同一个音效每次生成完全一样；WAV 文件头格式正确。</p>
+<div class="box why"><span class="tag">放声音那一边</span>
+  <p><code>audio.rs</code> 在后台慢慢加载这 10 个声音，游戏不用等它，马上就能玩。哪怕声音一直没准备好（比如没有声卡），游戏也照样运行。每一帧里，同一种声音最多响一次：一帧里走了 2 步、两个人同时起跳，也只响一声，不会突然变成双倍音量。按 <kbd>M</kbd> 静音。</p>
+</div>
+
+<h3 id="pixels"><span class="no">2.13</span>画面全是小方块</h3>
+<p class="lead">先把整个世界画在一张 512 × 288 的小图上，再按整数倍放大。所有东西都是用代码画的长方形，偶尔加几个三角形和圆。</p>
+<figure>
+  <div class="cols4" id="zoo"></div>
+  <figcaption>游戏里的每样东西，放大 6 倍，带像素网格。这些图是用 JavaScript 照着 <code>render.rs</code> 的画法实时画出来的，不是图片文件。</figcaption>
+</figure>
+<script type="text/plain" class="code" data-title="src/render.rs · 画一个角色（完整）">
+/// 玩家 1 是尖尖的狐狸耳朵，玩家 2 是长长的兔子耳朵。
+fn draw_character(i: usize, x: f32, y: f32, w: f32, h: f32, facing: i8) {
+    let (x, y) = (x.round(), y.round());
+    let color = PLAYER_COLORS[i];
+    if i == 0 {
+        draw_triangle(vec2(x, y), vec2(x + 4.0, y), vec2(x + 1.0, y - 3.0), color);   // 左耳
+        draw_triangle(vec2(x + w - 4.0, y), vec2(x + w, y), vec2(x + w - 1.0, y - 3.0), color);
+    } else {
+        draw_rectangle(x + 2.0, y - 4.0, 2.0, 4.0, color);                           // 兔耳
+        draw_rectangle(x + w - 4.0, y - 4.0, 2.0, 4.0, color);
+    }
+    draw_rectangle(x, y, w, h, color);                                                 // 身体
+    let f = facing as f32;
+    let ey = y + if h < 12.0 { 2.0 } else { 4.0 };          // 被压扁时眼睛也往上挪
+    let ex = (x + w / 2.0 + f * 1.5).round();               // 眼睛偏向前进方向
+    for eye_x in [ex - 3.0, ex + 1.0] {
+        draw_rectangle(eye_x, ey, 2.0, 3.0, EYE);                                      // 眼白
+        draw_rectangle(eye_x + if f > 0.0 { 1.0 } else { 0.0 }, ey + 1.0, 1.0, 2.0, PUPIL); // 眼珠
+    }
+}
+</script>
+<ul>
+  <li><strong>为什么先画小图？</strong>像素画讲究每个“像素”都是一样大的方块。先在 512 × 288 的小图上画，再整体放大，整个画面就是统一的像素风格，不会有的地方细、有的地方粗。</li>
+  <li><strong>为什么必须整数倍？</strong>如果放大 2.5 倍，有的小方块会变成 2 个屏幕像素宽，有的变成 3 个，看起来会歪歪扭扭。所以游戏取放得下的最大整数倍，多出来的地方留黑边。窗口 1024 × 576 正好 2 倍；1920 × 1080 的全屏是 3 倍，四周留一点黑边。</li>
+  <li><strong>为什么文字最后画？</strong>左上角的关卡名、右下角的按键提示，是放大之后才用屏幕分辨率画上去的。否则 8 像素高的小字放大以后会变成模糊的方块。</li>
+  <li><strong>放大时不能“抹平”</strong>：放大小图时要告诉显卡“用最近的像素，不要混合颜色”（<code>FilterMode::Nearest</code>）。网页版还有一层：Retina 屏幕会让浏览器把整个画布再放大一次，所以网页里加了一行 CSS <code>image-rendering: pixelated</code>，让这次放大同样保持像素方正。</li>
+</ul>
+
+<h3 id="web"><span class="no">2.14</span>网页版</h3>
+<p class="lead">同一份 Rust 代码编译成 WebAssembly，浏览器就能直接运行，不需要安装任何东西。</p>
+<figure>
+<svg viewBox="0 0 840 210" role="img" aria-label="网页版的构建流程">
+  <rect class="bx" x="10" y="70" width="150" height="64"/>
+  <text x="85" y="98" text-anchor="middle" font-size="15" font-weight="700">Rust 源码</text>
+  <text x="85" y="120" text-anchor="middle" font-size="12" class="dim mono">src/ levels/</text>
+  <path class="arg" d="M160 102H232"/>
+  <text x="196" y="90" text-anchor="middle" font-size="11" class="gold mono">cargo build</text>
+  <text x="196" y="122" text-anchor="middle" font-size="10.5" class="dim mono">--target wasm32</text>
+  <rect class="bx2" x="240" y="14" width="300" height="182"/>
+  <text x="390" y="38" text-anchor="middle" font-size="13" class="dim">dist/ 文件夹：全是静态文件</text>
+  <text x="262" y="68" font-size="14" class="mono gold">together-home.wasm</text><text x="520" y="68" text-anchor="end" font-size="12" class="dim">632 KB 游戏本体</text>
+  <text x="262" y="96" font-size="14" class="mono">gl.js</text><text x="520" y="96" text-anchor="end" font-size="12" class="dim">macroquad：画图、键盘</text>
+  <text x="262" y="124" font-size="14" class="mono">audio.js</text><text x="520" y="124" text-anchor="end" font-size="12" class="dim">声音</text>
+  <text x="262" y="152" font-size="14" class="mono">index.html</text><text x="520" y="152" text-anchor="end" font-size="12" class="dim">一个全屏的画布</text>
+  <text x="262" y="180" font-size="14" class="mono">levels/*.txt</text><text x="520" y="180" text-anchor="end" font-size="12" class="dim">关卡文本</text>
+  <path class="ar" d="M540 102H612"/>
+  <text x="576" y="90" text-anchor="middle" font-size="11" class="dim">任何静态</text>
+  <text x="576" y="124" text-anchor="middle" font-size="11" class="dim">文件服务器</text>
+  <rect class="bx" x="620" y="70" width="210" height="64"/>
+  <text x="725" y="98" text-anchor="middle" font-size="15" font-weight="700">浏览器</text>
+  <text x="725" y="120" text-anchor="middle" font-size="12" class="dim">Mac、Windows、平板都行</text>
+</svg>
+</figure>
+<p><strong>WebAssembly（wasm）</strong>是浏览器能直接运行的一种紧凑的二进制程序格式，速度接近本地程序。Rust 可以直接编译成它。macroquad 自带一个 <code>gl.js</code>，负责把 wasm 加载进来，并把“画长方形”“读键盘”这些操作接到浏览器的 WebGL 和键盘事件上。</p>
+<script type="text/plain" class="code" data-lang="sh" data-title="build-web.sh（完整）">
+#!/usr/bin/env bash
+# 把网页版构建到 dist/ 里
+set -euo pipefail
+cd "$(dirname "$0")"
+
+cargo build --release --target wasm32-unknown-unknown
+
+rm -rf dist
+mkdir -p dist
+cp target/wasm32-unknown-unknown/release/together-home.wasm dist/
+cp web/index.html web/gl.js web/audio.js dist/
+cp -r levels dist/levels
+</script>
+<p>做网页版时遇到的三个坑：</p>
+<ol>
+  <li><strong>浏览器不让网页自己出声。</strong>这是浏览器的规定：用户点一下或按一下键之前，网页不能播放声音，防止广告突然响起来。所以网页版要在第一次按键之后才有声音。因为声音在后台加载，游戏不用等它。</li>
+  <li><strong>编译时报“找不到函数”。</strong>macroquad 的声音部分声明了几个由 <code>audio.js</code> 在运行时提供的函数。新版 Rust 默认不允许 wasm 里留着这种“到时候再说”的函数，所以在 <code>.cargo/config.toml</code> 里加了一行 <code>--allow-undefined</code>，告诉编译器：这些函数加载时会有人提供。</li>
+  <li><strong>Retina 屏会再放大一次。</strong>上一节说过，加一行 CSS，让像素保持方正。</li>
+</ol>
+
+<section class="part" id="test">
+  <div class="num">PART 3</div>
+  <h2>第三部分 · 测试和开发过程</h2>
+  <p>游戏通常靠人一遍一遍地玩来找问题。这个项目把大部分“玩”交给了电脑：规则那一半是纯计算，电脑一秒钟能替人玩上几万步。</p>
+</section>
+
+<h3 id="tests"><span class="no">3.1</span>111 个测试，0.05 秒跑完</h3>
+<p class="lead">每改一处规则，都手动把 9 关重玩一遍是做不到的。运行 <code>cargo test</code>，电脑会在一眨眼间把检查全做一遍。</p>
+<p>测试就是一小段程序：搭一个小世界，按几下键，检查结果对不对。比如这个，检查一个人的跳跃高度在 2 格和 3 格之间：</p>
+<script type="text/plain" class="code" data-title="tests/movement.rs">
+#[test]
+fn jump_height_is_between_two_and_three_tiles() {
+    let rise = rise_with(|_| jump());           // 一直按住跳，量最高离地多少像素
+    assert!(rise > 32.0 && rise < 48.0, "rise {rise}");
+}
+</script>
+<p>如果哪天有人改了重力或者起跳速度，让人能一下跳上 3 格，这个测试就会失败，并告诉你实际跳了多高。</p>
+<div id="testBars" class="bars"></div>
+<p class="note">111 个测试分布在 10 个文件里。<span style="color:var(--p1)">■</span> 是“整关”测试，用的是真实的关卡文件。</p>
+
+<h3 id="bots"><span class="no">3.2</span>机器人玩家：证明每一关都能通关</h3>
+<p class="lead">每一关都有一个“机器人”，照着写好的剧本把这一关打一遍。打不通，测试就失败。</p>
+<p>测试里有一个小小的 <code>Bot</code>，会几个动作：<code>walk_to</code>（走到某个位置，被挡住就停）、<code>hop</code>（按住跳 N 帧，等落地）、<code>settle</code>（等两个人都站稳）、<code>wait_until</code>（等到某个条件成立，比如蘑菇走到了板子上）。第 1 关的剧本是这样的：</p>
+<script type="text/plain" class="code" data-title="tests/level_solutions.rs · 第 1 关（节选）">
+#[test]
+fn level_1_can_be_finished() {
+    let mut b = Bot::load("01-first-steps.txt");
+    b.settle();
+    // P2 先走，P1 跟着：上一格台阶、上两格的方块、跳过尖刺坑
+    for i in [1, 0] {
+        b.walk_to(i, 200.0);          // 被一格高的台阶挡住
+        b.hop(i, 1, 20);
+        b.walk_to(i, 200.0);          // 被两格高的方块挡住
+        b.hop(i, 1, 20);
+        b.assert_stands_on(i, 240.0); // 确认站在方块顶上
+        b.walk_to(i, 180.0);          // 走到方块右边缘
+        b.hop(i, 1, 45);              // 跳过尖刺坑
+        b.assert_no_deaths();
+        b.assert_stands_on(i, 272.0);
+        // ……
+    }
+    // ……拿钥匙、开门、两人进门
+    assert!(b.w.complete);
+}
+</script>
+<ul>
+  <li><strong>为什么能这样做？</strong>因为规则是“纯”的、结果是固定的，同一个剧本每次跑出来都一模一样。</li>
+  <li><strong>“试几种，挑能成的”</strong>：有的地方需要碰运气，比如等蘑菇走开再跳。<code>Bot</code> 可以把整个世界<em>复制</em>一份，在副本上试一种跳法，成了就采用，不成就换下一种。游戏世界只是一个普通的数据结构，复制一份很便宜。</li>
+  <li><strong>剧本很精确</strong>：精确到“按住跳几帧”。所以物理参数一改，剧本可能就走不通了，测试会马上报出来。见下面 3.4 的实验。</li>
+</ul>
+
+<h3 id="brute"><span class="no">3.3</span>“一个人肯定过不去”：让电脑把所有可能都试一遍</h3>
+<p class="lead">“能通关”写一个剧本就能证明；“一个人过不去”却不能靠一个剧本，只能让电脑一个不落地试。</p>
+<p>做法：把 <span class="p2">玩家 2</span> 放到很远的地方，让 <span class="p1">玩家 1</span> 一个人试：</p>
+<ul>
+  <li>站在钥匙附近的每一个位置（比如第 2 关，地面上每隔 3 像素一个，共 40 个起点）；</li>
+  <li>在每个位置，朝钥匙的方向跑，同时试 24 种跳法：不跳、按住跳 1 帧、3 帧、5 帧……一直到 45 帧；</li>
+  <li><strong>每一帧</strong>都检查：钥匙在不在他手里？</li>
+</ul>
+<p>40 × 24 = 960 次尝试，每次一百多帧，加起来十几万步，也只要几毫秒。</p>
+<script type="text/plain" class="code" data-title="tests/level_solutions.rs · 一个人拿不到钥匙（完整）">
+fn solo_never_gets_key(file: &str, park: (f32, f32), spots: &[(f32, f32)], dir: i8) {
+    let mut base = Bot::load(file);
+    place(&mut base, 1, park.0, park.1);              // 玩家 2 停到远处
+    for &(cx, bottom) in spots {                      // 每个起点
+        for frames in jump_lengths() {                // 每种跳法：0, 1, 3, 5, … 45
+            let mut b = base.clone();                 // 从同一个世界的副本开始
+            place(&mut b, 0, cx, bottom);
+            b.settle();
+            for k in 0..frames + 90 {
+                b.step(0, dir_input(dir, k < frames));
+                let got = b.w.key.holder == Some(0) || b.w.key.used;
+                assert!(!got, "solo reached the key from x={cx} with {frames} frames");
+            }
+        }
+    }
+}
+</script>
+<p>老实说，这不是数学上的“证明”：它试的是“朝一个方向跑 + 跳一次”，没有试所有可能的按键组合（那个数量是天文数字）。但这正是孩子们实际会做的动作。为了确认它真能抓到问题，还要做下一节的事。</p>
+
+<h3 id="mutate"><span class="no">3.4</span>测试本身也要检查</h3>
+<p class="lead">测试说“没问题”，可能是真没问题，也可能是测试太弱。检查办法：故意把东西改坏，看测试会不会报警。</p>
+<p>这叫“变异检查”：故意在关卡或代码里制造一个漏洞，测试<strong>应该</strong>失败。如果它还是通过，说明测试有漏洞。这个项目用这个办法找到了好几个测试漏洞：</p>
+<div class="box story"><span class="tag">漏洞一：只会跳，不会走</span>
+  <p>把第 4 关的压力板挪到紧挨着闸门，按理说一个人就能过去了（见 <a href="#gates">2.10</a>）。可“一个人过不去”的测试照样通过。原因：它只试了各种跳法，没试“踩住板子然后直接往前走”。补上“直接走”，并加了一个新检查“身体永远越不过某条线”，测试才能抓到这个漏洞。</p>
+</div>
+<div class="box story"><span class="tag">漏洞二：拿着钥匙直接进门</span>
+  <p>“一个人拿不到钥匙”的测试，原来只在最后检查“钥匙在不在他手里”。可如果他拿到钥匙后一路冲进门，钥匙就被用掉了，手里又空了，测试就看不出来。改成<strong>每一帧</strong>都检查，并且“钥匙被用掉”也算拿到过。</p>
+</div>
+<div class="box story"><span class="tag">漏洞三：说明文档写错了</span>
+  <p>README 最初写“两个人叠起来能爬 4 格”。为这句话写测试一量，其实是 <strong>5 格</strong>（就是 2.4 节里的弹射）。于是改了文档，并加了两个测试：“能爬 5 格”和“爬不上 6 格”。</p>
+</div>
+<h4>动手实验：把跳跃力度调大一点</h4>
+<p>把 <code>physics.rs</code> 里的 <code>JUMP_VELOCITY</code> 从 240 改大，再跑 <code>cargo test</code>。下面是真实的运行结果：</p>
+<div class="tw"><table>
+  <tr><th>起跳速度</th><th>失败的测试</th><th>说明了什么</th></tr>
+  <tr><td class="c">240</td><td>无，111 个全部通过</td><td>现在的设计</td></tr>
+  <tr><td class="c">260</td><td><code>two_players_cannot_climb_a_six_tile_wall</code></td><td>弹射能上 6 格了，关卡的“尺子”变了</td></tr>
+  <tr><td class="c">280</td><td>
+    <code>jump_height_is_between_two_and_three_tiles</code><br>
+    <code>cannot_reach_three_tile_ledge_alone</code><br>
+    <code>two_players_cannot_climb_a_six_tile_wall</code><br>
+    <code>level_2_key_needs_two_players</code><br>
+    <code>level_5_key_needs_two_players</code><br>
+    <code>level_8_key_needs_two_players</code><br>
+    <code>level_9_key_needs_two_players</code><br>
+    <code>level_5_can_be_finished</code></td>
+    <td>一个人就能跳上 3 格，第 2、5、8、9 关都不需要队友了；第 5 关的机器人剧本也不灵了，因为跳的距离变了</td></tr>
+</table></div>
+<p>只改了一个数字，测试就准确指出了哪几关被“玩坏”了。这就是为什么要花力气写这些测试。</p>
+
+<h3 id="process"><span class="no">3.5</span>开发过程</h3>
+<p class="lead">先写设计文档，再拆成小任务；每个任务先写测试、再写代码；最后请一个没参与写代码的“人”从头审查一遍。</p>
+<ol>
+  <li><strong>设计文档</strong>（<code>docs/superpowers/specs/</code>）：玩法规则、关键数字（跳多高、跑多快）、关卡文件格式；还有<strong>不做</strong>什么，比如背景音乐、联机、移动平台、按字母配对的多组压力板；以及<strong>反目标</strong>，就是“功能都做到了也算失败”的情况：画风太幼稚、死亡让人沮丧、关卡出现过不去的死局、声音刺耳。</li>
+  <li><strong>实现计划</strong>（<code>docs/superpowers/plans/</code>）：拆成小任务，每个任务写明改哪些文件、需要哪些测试。</li>
+  <li><strong>每个任务</strong>：先写测试，确认它失败；再写代码，直到测试通过；然后提交。</li>
+  <li><strong>审查</strong>：全部做完后，由一个全新的审查者（另一个 AI 助手，没看过写代码的过程）通读所有改动、挑毛病。重要的问题当场修，小问题记下来留着以后处理。</li>
+  <li><strong>合并、推送</strong>。</li>
+</ol>
+<p>下面是真实的提交记录（时间是当天晚上）：</p>
+<ul class="tl">
+  <li class="big"><time>20:39</time>第一版设计文档</li>
+  <li><time>20:45</time>第一版实现计划</li>
+  <li><time>20:47</time>项目骨架 + 关卡解析</li>
+  <li><time>20:51</time>跑和跳</li>
+  <li><time>20:54</time>实心的玩家：叠罗汉、驮着走、弹射、压扁</li>
+  <li><time>20:57</time>尖刺、重生、钥匙、门、果子、过关</li>
+  <li><time>20:58</time>蘑菇</li>
+  <li><time>21:04</time>游戏循环、各个画面、像素渲染</li>
+  <li><time>21:14</time>前三关 + 机器人通关测试</li>
+  <li><time>21:20</time>网页版 + README</li>
+  <li><time>21:34</time>修：关卡文件必须正好 32 × 18</li>
+  <li><time>21:35</time>文档：两个人能爬 5 格，不是 4 格，用测试固定下来</li>
+  <li><time>21:36</time>修：Retina 屏上的像素保持方正</li>
+  <li class="big"><time>22:03</time>第二版设计和计划：压力板、闸门、第 4～9 关、音效</li>
+  <li><time>22:07</time>压力板和闸门</li>
+  <li><time>22:08</time>修：同时踩两只蘑菇（试玩时发现的 bug）</li>
+  <li><time>22:10</time>画压力板和闸门</li>
+  <li><time>22:15</time>音效</li>
+  <li><time>22:32</time>第 4～6 关</li>
+  <li><time>22:45</time>第 7～9 关</li>
+  <li><time>22:47</time>第二版 README</li>
+</ul>
+<p>可以看出节奏：每次提交只做一件事，每件事都带着测试。关卡花的时间最长（第 4～9 关用了半个多小时），因为每一关都要配“能通关”和“一个人过不去”两种测试，有好几次是测试先发现了关卡的问题。比如有一处台子突出来会撞头，有一处起跳点只有一格宽，都是改了关卡才通过的。</p>
+
+<h3 id="diy"><span class="no">3.6</span>自己动手</h3>
+<p class="lead">最好的学习办法，是改一个数字，看看会发生什么。</p>
+<script type="text/plain" class="code" data-lang="sh" data-title="终端里（在项目文件夹中）">
+# 玩桌面版
+cargo run --release
+
+# 跑全部测试
+cargo test
+
+# 从第 5 关直接开始（试新关卡时很方便）
+TOGETHER_LEVEL=5 cargo run --release
+
+# 构建网页版，然后用浏览器打开 http://localhost:8080
+./build-web.sh
+python3 -m http.server 8080 -d dist
+</script>
+<ul>
+  <li><strong>改手感</strong>：打开 <code>src/sim/physics.rs</code>，把 <code>GRAVITY</code> 改成 500，跳起来会更“飘”；把 <code>RUN_SPEED</code> 改成 60，人会走得慢吞吞。改完跑一下 <code>cargo test</code>，看看哪些关卡被影响了。</li>
+  <li><strong>做一关</strong>：复制一个 <code>levels/</code> 里的文件，改成你想要的样子（可以先在上面的<a href="#level-text">关卡编辑器</a>里试），再把文件名加到 <code>levels/index.txt</code> 最后一行。关卡名只能用英文，因为游戏字体里没有中文字。</li>
+  <li><strong>跟孩子一起设计</strong>：在方格纸上画 32 × 18 的格子，一起想“这里要两个人怎么配合”。用 1.2 节的尺子：2 格一个人能上，3 格要叠罗汉，5 格要弹射。</li>
+  <li><strong>想加新东西？</strong>可以从这些开始：会动的平台、两组不同颜色的闸门、踩一下就一直开着的开关。每样都可以先写一个测试，描述“它应该怎样”，再去实现。</li>
+</ul>
+
+
+</main>
+</div>
+
+<footer>
+  《一起回家》Together Home　·　Rust + macroquad　·
+  <a href="https://github.com/zhangbiao2009/together-home-game">源码在 GitHub</a><br>
+  本页的截图来自游戏本身，声音文件就是游戏里用的同一段代码生成的；“跳跃实验室”里的物理是游戏代码逐行翻译成的 JavaScript。
+</footer>
+
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const FONT = getComputedStyle(document.body).fontFamily;
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ================= code blocks ================= */
+const RS_RE = /(\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*")|\b(fn|let|mut|if|else|for|in|match|return|pub|struct|impl|while|const|use|enum|loop|break|continue|as|self|Self|true|false|where|mod|move)\b|\b(\d[\d_]*(?:\.\d+)?)\b|\b([A-Z][A-Za-z0-9_]*)\b|\b([a-z_][a-z0-9_]*)(?=\s*(?:\(|!\())/g;
+function hlRust(line) {
+  let out = '', last = 0, m;
+  RS_RE.lastIndex = 0;
+  while ((m = RS_RE.exec(line))) {
+    out += esc(line.slice(last, m.index));
+    const cls = m[1] ? 'c' : m[2] ? 's' : m[3] ? 'k' : m[4] ? 'n' : m[5] ? 't' : 'f';
+    out += `<span class="${cls}">${esc(m[0])}</span>`;
+    last = RS_RE.lastIndex;
+  }
+  return out + esc(line.slice(last));
+}
+const hlSh = line => /^\s*#/.test(line) ? `<span class="c">${esc(line)}</span>` : esc(line);
+function buildCode() {
+  for (const s of $$('script.code')) {
+    const lines = s.textContent.replace(/^\n+/, '').replace(/\s+$/, '').split('\n');
+    const ind = Math.min(...lines.filter(l => l.trim()).map(l => l.match(/^ */)[0].length));
+    const diff = s.dataset.diff === '1', sh = s.dataset.lang === 'sh';
+    const html = lines.map(raw => {
+      const l = raw.slice(ind);
+      const cls = diff ? (l[0] === '+' ? ' add' : l[0] === '-' ? ' del' : '') : '';
+      return `<span class="ln${cls}">${(sh ? hlSh(l) : hlRust(l)) || ' '}</span>`;
+    }).join('');
+    const box = document.createElement('div');
+    box.className = 'code';
+    box.innerHTML = `<div class="head"><span>${esc(s.dataset.title || '')}</span><i>${sh ? 'shell' : 'Rust'}</i></div><pre><code>${html}</code></pre>`;
+    s.replaceWith(box);
+  }
+}
+
+/* ================= table of contents ================= */
+function buildToc() {
+  const toc = $('#toc'), mt = $('#mtoc');
+  const parts = { design: '设计', build: '实现', test: '测试和过程' };
+  let a = '', b = '';
+  for (const el of $$('main section.part, main h3[id]')) {
+    if (el.tagName === 'SECTION') {
+      const t = `${$('.num', el).textContent} · ${parts[el.id]}`;
+      a += `<b>${t}</b>`;
+      b += `<a href="#${el.id}" style="color:var(--gold);margin-top:8px">${t}</a>`;
+    } else {
+      const no = $('.no', el).textContent;
+      const t = el.textContent.replace(no, '').trim().split('：')[0];
+      a += `<a href="#${el.id}"><span>${no}</span>${esc(t)}</a>`;
+      b += `<a href="#${el.id}">${no}　${esc(t)}</a>`;
+    }
+  }
+  toc.innerHTML = a;
+  mt.insertAdjacentHTML('beforeend', b);
+  const links = new Map($$('a', toc).map(x => [x.getAttribute('href').slice(1), x]));
+  const io = new IntersectionObserver(es => {
+    for (const e of es) {
+      if (!e.isIntersecting) continue;
+      $$('a.on', toc).forEach(x => x.classList.remove('on'));
+      links.get(e.target.id)?.classList.add('on');
+    }
+  }, { rootMargin: '0px 0px -70% 0px' });
+  $$('main h3[id]').forEach(h => io.observe(h));
+}
+
+/* ================= pixel art: a port of render.rs ================= */
+const COL = {
+  BG: '#1D2B3A', WALL: '#5B6B7A', WALL_TOP: '#8A9BAA', WALL_DARK: '#46525E', SPIKE: '#D0D6DC',
+  DOOR: '#8B5A2B', DOOR_DARK: '#5E3A1A', DOORWAY: '#0B0F14', FRUIT: '#E2443B', LEAF: '#4CAF50',
+  CAP: '#D94141', STEM: '#F2DEB8', EYE: '#FFFFFF', PUPIL: '#1A1A1A', BARS: '#AEB8C2', BARS_DARK: '#6E7A86',
+  PLATE_BASE: '#3A4652', PLATE_UP: '#D9534F', PLATE_UP_TOP: '#F08A80', PLATE_DOWN: '#6CD47E',
+  GOLD: '#FFD34D', P: ['#F28C28', '#3BB5C4'],
+};
+const R = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+function tri(g, a, b, c, col) { g.fillStyle = col; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(c[0], c[1]); g.closePath(); g.fill(); }
+function circ(g, x, y, r, col) { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+function wall(g, x, y, openAbove) {
+  R(g, x, y, 16, 16, COL.WALL); R(g, x, y + 15, 16, 1, COL.WALL_DARK); R(g, x + 15, y, 1, 16, COL.WALL_DARK);
+  if (openAbove) R(g, x, y, 16, 2, COL.WALL_TOP);
+}
+function gate(g, x, y) {
+  R(g, x, y + 2, 16, 2, COL.BARS_DARK); R(g, x, y + 11, 16, 2, COL.BARS_DARK);
+  for (let k = 0; k < 3; k++) { const bx = x + 2 + k * 5; R(g, bx, y, 2, 16, COL.BARS); R(g, bx + 1, y, 1, 16, COL.BARS_DARK); }
+}
+function gateOpen(g, x, y) {
+  const c = 'rgba(174,184,194,0.22)';
+  R(g, x, y, 16, 1, c); R(g, x, y + 15, 16, 1, c); R(g, x, y + 1, 1, 14, c); R(g, x + 15, y + 1, 1, 14, c);
+}
+function plate(g, x, y, pressed) {
+  R(g, x, y + 15, 16, 1, COL.PLATE_BASE);
+  if (pressed) R(g, x + 1, y + 13, 14, 2, COL.PLATE_DOWN);
+  else { R(g, x + 2, y + 12, 12, 3, COL.PLATE_UP); R(g, x + 3, y + 12, 10, 1, COL.PLATE_UP_TOP); }
+}
+function spikes(g, x, y) { for (let k = 0; k < 3; k++) { const l = x + 2 + k * 4; tri(g, [l, y + 16], [l + 4, y + 16], [l + 2, y + 8], COL.SPIKE); } }
+function door(g, d, open) {
+  R(g, d.x, d.y, d.w, d.h, COL.DOOR_DARK);
+  if (open) { R(g, d.x + 3, d.y + 3, d.w - 6, d.h - 3, COL.DOORWAY); return; }
+  R(g, d.x + 2, d.y + 2, d.w - 4, d.h - 2, COL.DOOR);
+  for (let px = d.x + 8; px < d.x + d.w - 4; px += 8) R(g, px, d.y + 2, 1, d.h - 2, COL.DOOR_DARK);
+  const cx = d.x + d.w / 2, cy = d.y + d.h / 2;
+  circ(g, cx, cy - 2, 3, COL.GOLD); R(g, cx - 1, cy - 2, 2, 5, COL.DOORWAY);
+}
+function key(g, x, y) {
+  x = Math.round(x); y = Math.round(y);
+  R(g, x, y + 2, 5, 5, COL.GOLD); R(g, x + 2, y + 4, 1, 1, COL.BG); R(g, x + 5, y + 4, 5, 2, COL.GOLD);
+  R(g, x + 7, y + 6, 1, 2, COL.GOLD); R(g, x + 9, y + 6, 1, 2, COL.GOLD);
+}
+function fruit(g, x, y) { circ(g, x + 5, y + 6, 4, COL.FRUIT); R(g, x + 4, y + 1, 1, 2, COL.DOOR_DARK); R(g, x + 5, y, 2, 2, COL.LEAF); }
+function mushroom(g, x, y, dir, alive = true) {
+  x = Math.round(x); y = Math.round(y);
+  if (!alive) { R(g, x - 1, y + 6, 16, 3, COL.CAP); R(g, x + 2, y + 9, 10, 1, COL.STEM); return; }
+  R(g, x + 3, y, 8, 1, COL.CAP); R(g, x + 1, y + 1, 12, 1, COL.CAP); R(g, x, y + 2, 14, 4, COL.CAP);
+  R(g, x + 3, y + 2, 2, 2, COL.EYE); R(g, x + 9, y + 3, 2, 2, COL.EYE); R(g, x + 3, y + 6, 8, 4, COL.STEM);
+  const look = dir > 0 ? 1 : 0;
+  R(g, x + 5 + look, y + 7, 1, 2, COL.PUPIL); R(g, x + 8 + look, y + 7, 1, 2, COL.PUPIL);
+}
+function hero(g, i, x, y, w = 12, h = 14, facing = 1) {
+  x = Math.round(x); y = Math.round(y);
+  const c = COL.P[i];
+  if (i === 0) { tri(g, [x, y], [x + 4, y], [x + 1, y - 3], c); tri(g, [x + w - 4, y], [x + w, y], [x + w - 1, y - 3], c); }
+  else { R(g, x + 2, y - 4, 2, 4, c); R(g, x + w - 4, y - 4, 2, 4, c); }
+  R(g, x, y, w, h, c);
+  const ey = y + (h < 12 ? 2 : 4), ex = Math.round(x + w / 2 + facing * 1.5);
+  for (const e of [ex - 3, ex + 1]) { R(g, e, ey, 2, 3, COL.EYE); R(g, e + (facing > 0 ? 1 : 0), ey + 1, 1, 2, COL.PUPIL); }
+}
+const ground = (g, x0, x1, y) => { for (let x = x0; x < x1; x += 16) wall(g, x, y, true); };
+
+/* A small picture drawn at 1x, shown scaled up by a whole number with no smoothing,
+   with crisp labels drawn on top at full resolution. */
+function pix(canvas, w, h, s) {
+  const off = document.createElement('canvas');
+  off.width = w; off.height = h;
+  const g = off.getContext('2d');
+  canvas.width = w * s; canvas.height = h * s;
+  const ctx = canvas.getContext('2d');
+  return { g, ctx, w, h, s, show() { ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, w * s, h * s); ctx.drawImage(off, 0, 0, w * s, h * s); } };
+}
+function T(ctx, s, x, y, o = {}) {
+  ctx.font = `${o.w || 700} ${o.size}px ${FONT}`;
+  ctx.textAlign = o.align || 'left';
+  ctx.textBaseline = o.base || 'alphabetic';
+  if (o.shadow !== false) { ctx.fillStyle = 'rgba(11,15,20,.92)'; ctx.fillText(s, x + o.size * 0.09, y + o.size * 0.09); }
+  ctx.fillStyle = o.color || '#F4F1E8';
+  ctx.fillText(s, x, y);
+}
+function Ln(ctx, pts, color, w, dash) {
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); ctx.restore();
+}
+function Ar(ctx, x1, y1, x2, y2, color, w) {
+  const a = Math.atan2(y2 - y1, x2 - x1), h = w * 3.4;
+  Ln(ctx, [[x1, y1], [x2 - Math.cos(a) * h * 0.6, y2 - Math.sin(a) * h * 0.6]], color, w);
+  ctx.save(); ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - h * Math.cos(a - 0.45), y2 - h * Math.sin(a - 0.45));
+  ctx.lineTo(x2 - h * Math.cos(a + 0.45), y2 - h * Math.sin(a + 0.45)); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function Bx(ctx, x, y, w, h, color, lw, dash, fill) {
+  ctx.save();
+  if (fill) { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); }
+  if (color) { ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.strokeRect(x + lw / 2, y + lw / 2, w - lw, h - lw); }
+  ctx.restore();
+}
+function gridOver(ctx, s, w, h, step, alpha) {
+  ctx.save(); ctx.strokeStyle = `rgba(138,155,170,${alpha})`; ctx.lineWidth = Math.max(1, s / 8);
+  for (let x = 0; x <= w; x += step) { ctx.beginPath(); ctx.moveTo(x * s, 0); ctx.lineTo(x * s, h * s); ctx.stroke(); }
+  for (let y = 0; y <= h; y += step) { ctx.beginPath(); ctx.moveTo(0, y * s); ctx.lineTo(w * s, y * s); ctx.stroke(); }
+  ctx.restore();
+}
+
+/* ================= header strip ================= */
+function heroGround() {
+  const W = 480, H = 56, p = pix($('#heroGround'), W, H, 4);
+  let visible = true;
+  new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe($('#heroGround'));
+  const draw = t => {
+    const g = p.g;
+    R(g, 0, 0, W, H, COL.BG);
+    ground(g, 0, W, 40);
+    door(g, { x: 424, y: 8, w: 32, h: 32 }, true);
+    hero(g, 0, 60, 26 - Math.round(Math.max(0, Math.sin(t * 4)) * 6), 12, 14, 1);
+    hero(g, 1, 80, 26, 12, 14, -1);
+    key(g, 104, 24 + Math.round(Math.sin(t * 3)));
+    fruit(g, 146, 20 + Math.round(Math.sin(t * 3 + 2)));
+    const span = 200, pos = (t * 24) % (2 * span);
+    mushroom(g, 180 + (pos < span ? pos : 2 * span - pos), 30, pos < span ? 1 : -1);
+    p.show();
+  };
+  draw(0);
+  if (REDUCED) return;
+  const loop = now => { if (visible) draw(now / 1000); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
+
+/* ================= 1.2 how high ================= */
+function sceneHeights() {
+  const W = 336, H = 128, s = 5, p = pix($('#cvHeights'), W, H, s), g = p.g, S = v => v * s;
+  R(g, 0, 0, W, H, COL.BG);
+  ground(g, 0, W, 112);
+  const walls = [[0, 2], [112, 3], [224, 5]];
+  for (const [x0, n] of walls) for (let k = 0; k < n; k++) for (let dx = 0; dx < 32; dx += 16) wall(g, x0 + 72 + dx, 112 - 16 * (k + 1), k === n - 1);
+  hero(g, 0, 36, 98);
+  hero(g, 0, 148, 98); hero(g, 1, 148, 84);
+  hero(g, 0, 260, 59); hero(g, 1, 260, 45);
+  p.show();
+  const ctx = p.ctx;
+  for (const x of [112, 224]) Ln(ctx, [[S(x), S(6)], [S(x), S(110)]], 'rgba(138,155,170,.3)', 4, [14, 12]);
+  const arc = (fx, fy, peak, tx, ty) => {
+    const pts = [], bulge = (fy + ty) / 2 - peak;
+    for (let i = 0; i <= 40; i++) { const u = i / 40; pts.push([S(fx + (tx - fx) * u), S((1 - u) * fy + u * ty - bulge * 4 * u * (1 - u))]); }
+    Ln(ctx, pts.slice(0, -2), '#FFD34D', 5, [12, 9]);
+    const [a, b] = [pts[pts.length - 3], pts[pts.length - 1]];
+    Ar(ctx, a[0], a[1], b[0], b[1], '#FFD34D', 5);
+  };
+  arc(42, 98, 70, 86, 78);
+  arc(154, 84, 55, 198, 62);
+  arc(266, 45, 16, 310, 30);
+  Ln(ctx, [[S(266), S(76)], [S(266), S(108)]], 'rgba(242,140,40,.7)', 4, [8, 8]);
+  const lab = (t, x, y) => T(ctx, t, S(x), S(y), { size: S(5.2), align: 'center', color: '#FFD34D' });
+  lab('2 格', 88, 76); lab('3 格', 200, 60); lab('5 格', 312, 28);
+}
+
+/* ================= 2.3 levels as text ================= */
+const LEVELS = [
+`name: First Steps
+################################
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#...................f..........#
+#.....................K........#
+#...................####.......#
+#............................f.#
+#.........................####.#
+#......................f.......#
+#.....f.....f.........###......#
+#..............................#
+#........##.......###.....DD...#
+#.1.2.#..##^^^............DD...#
+################################`,
+`name: Too High
+################################
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..........f...................#
+#..............................#
+#.K.f...f...........f.........f#
+#####...##.................DD..#
+#.................#........DD..#
+#^^^^.......1.2...#..^^.########
+################################`,
+`name: Mushroom Hall
+################################
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#.......................f......#
+#............................f.#
+#........f.....f.......m.Km....#
+#.....................#####....#
+#.............#...DD...........#
+#1.2.#...m..f.#^^.DD..^^^^^^^^^#
+################################`,
+`name: Hold the Gate
+################################
+#..............#...............#
+#..............#...............#
+#..............#...............#
+#..............#...............#
+#..............#...............#
+#..............#...............#
+#..............#...............#
+#..............#...............#
+#..............#...............#
+#..............#...............#
+#..............#...............#
+#..............#..........f....#
+#......f.......#.........####..#
+#.....###......#......K........#
+#..............G.....###.....DD#
+#.1.2.....P....G...^^.....P..DD#
+################################`,
+`name: Clockwork
+################################
+#...............#..............#
+#...............#..............#
+#...............#..............#
+#...............#..............#
+#...............#..............#
+#...............#..............#
+#...............#..............#
+#...............#..............#
+#...............#..............#
+#...............#..............#
+#...............#........f.....#
+#...............#..............#
+#...............#........K.....#
+#...f...........#...f...###....#
+#.......DD......G..............#
+#P....m#DD.1.2..G..^^.......P..#
+################################`,
+`name: Trapdoor
+################################
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#..............................#
+#.......................f......#
+#......................###.....#
+#..............f...............#
+#.1.2P..^^....................f#
+############GGGG################
+##########........#............#
+##########........#............#
+##########........#............#
+##########........#.......f....#
+##########........G.........DD.#
+##########......K.G..^^.P...DD.#
+################################`,
+`name: Window
+################################
+#.............#................#
+#.............#................#
+#.............#................#
+#.............#................#
+#.............#................#
+#.............#................#
+#.............#................#
+#.............#................#
+#.............#................#
+#.............#................#
+#.............#.......f........#
+#.............G......###.......#
+#.....f.......G..P.........K...#
+#....###......###############..#
+#.............G..........DD....#
+#.1.2.......P.G.....f....DD....#
+################################`,
+`name: Mushroom Bridge
+################################
+#.......................#......#
+#.......................#......#
+#.......................#......#
+#.......................#......#
+#.......................#......#
+#.......................#......#
+#.......................#......#
+#.......................#......#
+#.......................#...f..#
+#.....f.................#......#
+#....###................#..K...#
+#.........f.....f.......G..##..#
+#.......................G....DD#
+#.1.2.........#P...m#...GP...DD#
+########GGGG####################
+########^^^^####################
+################################`,
+`name: Home Stretch
+################################
+#.............#................#
+#.............#................#
+#.............#................#
+#.............#................#
+#.............#................#
+#.............#................#
+#.............#................#
+#.............#................#
+#.............#.......Kf.......#
+#.............#......###.......#
+#.............#..........f.....#
+#.............#............DD..#
+#........f....#.P.#...m.#..DD..#
+#.............###########GG##..#
+#.............G................#
+#.1.2..#.m.P#.G.....f.........##
+################################`,
+];
+
+/* The same checks as level.rs, with the messages in Chinese. */
+function parseLevel(text) {
+  let lines = text.split('\n').map(l => l.replace(/\r$/, ''));
+  let name = 'Untitled', first = 1;
+  if (lines.length && lines[0].startsWith('name:')) { name = lines[0].slice(5).trim(); lines = lines.slice(1); first = 2; }
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  const h = lines.length, w = Math.max(0, ...lines.map(l => [...l].length));
+  const grid = lines.map(l => { const a = [...l]; while (a.length < w) a.push('.'); return a; });
+  const L = { name, w, h, grid, first, spawns: [null, null], key: null, door: [], mush: [], fruit: [], plates: [] };
+  const errs = [];
+  let hasGate = false;
+  grid.forEach((row, r) => row.forEach((ch, c) => {
+    const at = `第 ${r + first} 行第 ${c + 1} 列`;
+    if (ch === 'K') { if (L.key) errs.push(`${at}：钥匙 K 多了一把（每关只能有一把）`); else L.key = [c, r]; }
+    else if (ch === '1' || ch === '2') { const i = +ch - 1; if (L.spawns[i]) errs.push(`${at}：出生点 ${ch} 多了一个`); else L.spawns[i] = [c, r]; }
+    else if (ch === 'D') L.door.push([c, r]);
+    else if (ch === 'm') L.mush.push([c, r]);
+    else if (ch === 'f') L.fruit.push([c, r]);
+    else if (ch === 'P') L.plates.push([c, r]);
+    else if (ch === 'G') hasGate = true;
+    else if (!'#.^ '.includes(ch)) errs.push(`${at}：不认识的字符 '${ch}'（只能用 # K D ^ m f P G 1 2 . 或空格）`);
+  }));
+  if (!L.spawns[0]) errs.push('没有玩家 1 的出生点（1）');
+  if (!L.spawns[1]) errs.push('没有玩家 2 的出生点（2）');
+  if (!L.key) errs.push('没有钥匙（K）');
+  if (!L.door.length) errs.push('没有门（D）');
+  if (hasGate && !L.plates.length) errs.push('有闸门（G），却没有压力板（P）来打开它');
+  if (w !== 32 || h !== 18) errs.push(`关卡是 ${w} × ${h}，必须正好 32 × 18（是不是多了空行？行尾有空格？）`);
+  if (L.door.length) {
+    const cs = L.door.map(d => d[0]), rs = L.door.map(d => d[1]);
+    const c0 = Math.min(...cs), r0 = Math.min(...rs);
+    L.doorBox = { x: c0 * 16, y: r0 * 16, w: (Math.max(...cs) - c0 + 1) * 16, h: (Math.max(...rs) - r0 + 1) * 16 };
+  }
+  return { L, errs };
+}
+const tileAt = (L, c, r) => (r >= L.h ? '.' : c < 0 || r < 0 || c >= L.w ? '#' : L.grid[r][c]);
+function drawLevel(g, L, o = {}) {
+  R(g, 0, 0, 512, 288, COL.BG);
+  for (let r = 0; r < L.h; r++) for (let c = 0; c < L.w; c++) {
+    const ch = L.grid[r][c], x = c * 16, y = r * 16;
+    if (ch === '#') wall(g, x, y, tileAt(L, c, r - 1) !== '#');
+    else if (ch === '^') spikes(g, x, y);
+    else if (ch === 'G') (o.open ? gateOpen : gate)(g, x, y);
+  }
+  for (const [c, r] of L.plates) plate(g, c * 16, r * 16, !!o.open);
+  if (L.doorBox) door(g, L.doorBox, false);
+  for (const [c, r] of L.fruit) fruit(g, c * 16 + 3, r * 16 + 3);
+  for (const [c, r] of L.mush) mushroom(g, c * 16 + 1, r * 16 + 6, -1);
+  L.spawns.forEach((sp, i) => sp && hero(g, i, sp[0] * 16 + 2, sp[1] * 16 + 2, 12, 14, 1));
+  if (L.key) key(g, L.key[0] * 16 + 3, L.key[1] * 16 + 3);
+}
+function explorer() {
+  const sel = $('#lvSel'), pre = $('#lvPre'), ta = $('#lvTa'), info = $('#lvInfo'), btnE = $('#lvEdit'), cv = $('#lvCan');
+  const p = pix(cv, 512, 288, 2);
+  const DESC = {
+    '#': '墙：实心，挡住人、蘑菇和钥匙', '.': '空地', ' ': '空地', '^': '尖刺：碰到下半截就“噗”',
+    K: '钥匙：每关正好一把', D: '门：几个 D 摆成一块，就是一扇门', f: '果子：可以不捡',
+    m: '蘑菇：一开局先往左走', 1: '玩家 1 的出生点（橙色狐狸）', 2: '玩家 2 的出生点（青色兔子）',
+    P: '压力板：有人或蘑菇站上去，这一关所有闸门都打开', G: '闸门：平时是墙；有压力板被踩住时打开',
+  };
+  const CLS = { '#': 'wall', '^': 'spike', K: 'key', D: 'door', f: 'fruit', m: 'mush', 1: 'p1', 2: 'p2', P: 'plate', G: 'gate' };
+  let idx = 0, text = LEVELS[0], parsed, hi = null, editing = false;
+  LEVELS.forEach((t, i) => sel.add(new Option(`第 ${i + 1} 关 · ${t.split('\n')[0].slice(5).trim()}`, i)));
+  const render = () => {
+    parsed = parseLevel(text);
+    drawLevel(p.g, parsed.L);
+    p.show();
+    if (hi) Bx(p.ctx, hi[0] * 32, hi[1] * 32, 32, 32, '#FFD34D', 4);
+  };
+  const buildPre = () => {
+    const lines = text.split('\n'), first = lines[0].startsWith('name:') ? 1 : 0;
+    pre.innerHTML = lines.map((l, i) => i < first ? `<span class="ch-name">${esc(l)}</span>` :
+      [...l].map((ch, c) => `<span class="ch-${CLS[ch] || 'empty'}" data-c="${c}" data-r="${i - first}">${esc(ch)}</span>`).join('')).join('\n');
+  };
+  const idle = () => {
+    info.innerHTML = parsed.errs.length
+      ? parsed.errs.slice(0, 4).map(e => `<div class="err">✗ ${esc(e)}</div>`).join('') + (parsed.errs.length > 4 ? `<div class="err">……还有 ${parsed.errs.length - 4} 个问题</div>` : '')
+      : (editing ? '✓ 没有问题，这一关能读进游戏。' : '把鼠标移到左边的字符或右边的地图上，看看每一格是什么。');
+  };
+  const setHi = (c, r) => {
+    $$('span.hi', pre).forEach(x => x.classList.remove('hi'));
+    if (c == null || r < 0 || r >= parsed.L.h || c < 0 || c >= parsed.L.w) { hi = null; render(); idle(); return; }
+    hi = [c, r]; render();
+    pre.querySelector(`span[data-c="${c}"][data-r="${r}"]`)?.classList.add('hi');
+    const ch = parsed.L.grid[r][c];
+    info.innerHTML = `第 ${r + parsed.L.first} 行，第 ${c + 1} 列：<code>${ch === ' ' ? '空格' : esc(ch)}</code>　${DESC[ch] || '不认识的字符'}<br><span class="note">这一格左上角在像素 (${c * 16}, ${r * 16})</span>`;
+  };
+  pre.addEventListener('mousemove', e => { const sp = e.target.closest('span[data-c]'); if (sp) setHi(+sp.dataset.c, +sp.dataset.r); });
+  pre.addEventListener('mouseleave', () => setHi(null));
+  cv.addEventListener('mousemove', e => {
+    const b = cv.getBoundingClientRect();
+    setHi(Math.floor((e.clientX - b.left) / b.width * 32), Math.floor((e.clientY - b.top) / b.height * 18));
+  });
+  cv.addEventListener('mouseleave', () => setHi(null));
+  btnE.onclick = () => {
+    editing = !editing;
+    btnE.classList.toggle('on', editing);
+    btnE.textContent = editing ? '✓ 改好了' : '✎ 改一改';
+    if (editing) { ta.value = text; pre.hidden = true; ta.hidden = false; ta.focus(); }
+    else { text = ta.value; ta.hidden = true; pre.hidden = false; buildPre(); }
+    hi = null; render(); idle();
+  };
+  ta.addEventListener('input', () => { text = ta.value; render(); idle(); });
+  const load = () => { text = LEVELS[idx]; if (editing) ta.value = text; buildPre(); hi = null; render(); idle(); };
+  $('#lvReset').onclick = load;
+  sel.onchange = () => { idx = +sel.value; load(); };
+  load();
+}
+
+/* ================= 2.4 the physics, ported line by line =================
+   player.rs apply_input + the vertical half of world.rs move_players, on an
+   open 32x18 room (walls all round, floor top at y = 272). Math.fround keeps
+   every result a 32-bit float, like Rust's f32, so the numbers match exactly. */
+const f32 = Math.fround;
+const PH = { DT: f32(1 / 60), JV: f32(240), CUT: f32(0.5), MAXF: f32(360), EPS: f32(0.001), SUB: f32(8) };
+PH.GDT = f32(f32(700) * PH.DT);
+const labSolid = (c, r) => (r >= 18 ? false : c < 0 || r < 0 || c >= 32 ? true : r === 0 || r === 17 || c === 0 || c === 31);
+const ti = v => Math.floor(v / 16);
+function moveY(b, dy) {
+  let rem = f32(dy);
+  while (rem !== 0) {
+    const st = f32(Math.max(-PH.SUB, Math.min(PH.SUB, rem)));
+    rem = f32(rem - st);
+    b.y = f32(b.y + st);
+    const c0 = ti(b.x), c1 = ti(f32(f32(b.x + b.w) - PH.EPS));
+    if (st > 0) {
+      const row = ti(f32(f32(b.y + b.h) - PH.EPS));
+      for (let c = c0; c <= c1; c++) if (labSolid(c, row)) { b.y = f32(f32(row * 16) - b.h); return true; }
+    } else {
+      const row = ti(b.y);
+      for (let c = c0; c <= c1; c++) if (labSolid(c, row)) { b.y = f32((row + 1) * 16); return true; }
+    }
+  }
+  return false;
+}
+const newP = col => ({ b: { x: f32(col * 16 + 2), y: f32(16 * 16 + 2), w: 12, h: 14 }, vx: 0, vy: 0, on: false, prev: false, coy: 0, buf: 0, jumping: false });
+function applyInput(p, jump) {
+  const pressed = jump && !p.prev;
+  p.prev = jump;
+  p.vx = 0;
+  p.coy = p.on ? 6 : Math.max(0, p.coy - 1);
+  p.buf = pressed ? 6 : Math.max(0, p.buf - 1);
+  const jumped = p.buf > 0 && p.coy > 0;
+  if (jumped) { p.vy = f32(-PH.JV); p.buf = 0; p.coy = 0; p.jumping = true; p.on = false; }
+  if (p.jumping && !jump && p.vy < 0) { p.vy = f32(p.vy * PH.CUT); p.jumping = false; }
+  if (p.vy >= 0) p.jumping = false;
+  p.vy = Math.min(f32(p.vy + PH.GDT), PH.MAXF);
+  return jumped;
+}
+const E01 = f32(0.01), E05 = f32(0.05), E001 = f32(0.001);
+const pen = (a, b) => a.x < f32(f32(b.x + b.w) - E01) && b.x < f32(f32(a.x + a.w) - E01) && a.y < f32(f32(b.y + b.h) - E01) && b.y < f32(f32(a.y + a.h) - E01);
+const rides = (j, i) => Math.abs(f32(f32(j.b.y + j.b.h) - i.b.y)) < E05 && j.b.x < f32(i.b.x + i.b.w) && i.b.x < f32(j.b.x + j.b.w) && j.vy >= 0;
+function stepLab(P, inputs) {
+  const solid = !pen(P[0].b, P[1].b);
+  const riding = !solid ? null : rides(P[0], P[1]) ? [0, 1] : rides(P[1], P[0]) ? [1, 0] : null;
+  const order = riding ? [riding[1], riding[0]] : [0, 1];   // the carrier moves first
+  const jumped = [];
+  for (const i of order) {
+    const me = P[i], o = P[1 - i];
+    if (applyInput(me, inputs[i])) jumped.push(i);
+    const dx = f32(me.vx * PH.DT);                          // always 0 here: nobody walks in the lab
+    if (solid && pen(me.b, o.b)) me.b.x = dx > 0 ? f32(o.b.x - me.b.w) : f32(o.b.x + o.b.w);
+    const vy = me.vy, dy = f32(vy * PH.DT);
+    const blocked = moveY(me.b, dy);
+    let landed = blocked && dy > 0;
+    if (blocked) me.vy = 0;
+    if (solid && pen(me.b, o.b)) {
+      if (dy > 0) { me.b.y = f32(o.b.y - me.b.h); me.vy = 0; landed = true; }
+      else if (dy < 0) {
+        const need = f32(f32(o.b.y + o.b.h) - me.b.y), before = o.b.y;
+        moveY(o.b, -need);
+        if (f32(before - o.b.y) < f32(need - E001)) { me.b.y = f32(o.b.y + o.b.h); me.vy = 0; o.vy = Math.max(o.vy, 0); }
+        else { o.vy = Math.min(o.vy, vy); o.on = false; }
+      }
+    }
+    me.on = landed;
+  }
+  return jumped;
+}
+function labWorld(stacked) {
+  const P = [newP(10), newP(20)];
+  for (let k = 0; k < 30; k++) stepLab(P, [false, false]);
+  if (stacked) {
+    P[1].b.x = P[0].b.x; P[1].b.y = f32(P[0].b.y - 14);
+    for (let k = 0; k < 30; k++) stepLab(P, [false, false]);
+  }
+  return P;
+}
+/* mode: 'single' (P1 holds jump `param` frames), 'stack' (P2 on P1's head
+   jumps), 'launch' (P1 jumps carrying P2; P2 presses jump `param` frames later). */
+function runLab(mode, param, frames = 80) {
+  const P = labWorld(mode !== 'single');
+  const snap = (jumped, inp) => ({ p: P.map(q => ({ x: q.b.x, y: q.b.y, on: q.on, vy: q.vy })), jumped, inp });
+  const rec = [snap([], [false, false])];
+  for (let k = 0; k < frames; k++) {
+    const inp = mode === 'single' ? [k < param, false] : mode === 'stack' ? [false, k < 30] : [k < 30, k >= param && k < param + 30];
+    rec.push(snap(stepLab(P, inp), inp));
+  }
+  return rec;
+}
+const riseAt = (r, i) => f32(272 - f32(r.p[i].y + 14));
+function peakOf(rec, i) { let best = 0, at = 0; rec.forEach((r, k) => { const v = riseAt(r, i); if (v > best) { best = v; at = k; } }); return { best, at }; }
+window.__lab = {
+  rise: (mode, param) => +peakOf(runLab(mode, param), mode === 'single' ? 0 : 1).best.toFixed(2),
+  path: () => { const out = [], rec = runLab('single', 45, 45); for (let k = 1; k < rec.length; k++) { out.push(+riseAt(rec[k], 0).toFixed(2)); if (rec[k].p[0].on) break; } return out; },
+};
+
+function lab() {
+  const W = 224, H = 144, s = 5, p = pix($('#labCan'), W, H, s), S = v => v * s, OX = 106, OY = 144;
+  const out = $('#labOut'), rng = $('#labParam'), fr = $('#labFrame');
+  const CFG = { single: { name: '按住跳跃键', min: 1, max: 30, def: 30 }, stack: null, launch: { name: '兔子晚几帧按跳', min: 0, max: 30, def: 17 } };
+  let mode = 'single', param = 30, rec, frame = 0, playing = false, last = 0, acc = 0, chartData = null;
+  const compute = () => { rec = runLab(mode, param); fr.max = rec.length - 1; frame = Math.min(frame, rec.length - 1); };
+  function draw() {
+    const g = p.g, r = rec[frame], who = mode === 'single' ? [0] : [0, 1];
+    R(g, 0, 0, W, H, COL.BG);
+    for (let k = 1; k <= 7; k++) R(g, 0, 128 - 16 * k, W, 1, 'rgba(138,155,170,0.16)');
+    ground(g, 0, W, 128);
+    for (const i of who) hero(g, i, r.p[i].x - OX, r.p[i].y - OY, 12, 14, 1);
+    p.show();
+    const ctx = p.ctx;
+    for (let k = 1; k <= 7; k++) T(ctx, `${k} 格`, S(W - 3), S(128 - 16 * k) - S(1.5), { size: S(4.4), align: 'right', color: 'rgba(201,207,214,.75)', w: 600 });
+    for (const i of who) {
+      ctx.fillStyle = i ? 'rgba(59,181,196,.95)' : 'rgba(242,140,40,.95)';
+      for (let k = 0; k <= frame; k++) { const q = rec[k].p[i]; ctx.beginPath(); ctx.arc(S(q.x - OX + 6), S(q.y + 14 - OY), S(0.85), 0, 7); ctx.fill(); }
+    }
+    const focus = mode === 'single' ? 0 : 1, pk = peakOf(rec, focus), py = S(128 - pk.best);
+    Ln(ctx, [[0, py], [S(W), py]], '#FFD34D', 4, [16, 12]);
+    T(ctx, `最高 ${pk.best.toFixed(2)} 像素`, S(4), py - S(2.2), { size: S(5.2), color: '#FFD34D' });
+    const names = ['狐狸', '兔子'];
+    const state = i => r.jumped.includes(i) ? '<b>起跳！</b>' : !r.p[i].on ? '在空中'
+      : (i === 1 && Math.abs(r.p[1].y + 14 - r.p[0].y) < 0.05 ? '站在狐狸头上' : '站在地上');
+    const keys = who.map(i => r.inp[i] ? `${names[i]}按着跳` : '').filter(Boolean).join('，');
+    out.innerHTML = `第 ${frame} 帧　` + who.map(i => `${names[i]}脚离地 ${riseAt(r, i).toFixed(2)}，${state(i)}`).join('　') +
+      (keys ? `　<span style="color:var(--p2)">[${keys}]</span>` : '') +
+      `<br>整段最高：<b>${pk.best.toFixed(2)} 像素</b>（第 ${pk.at} 帧），约 <b>${(pk.best / 16).toFixed(2)} 格</b>`;
+    fr.value = frame; $('#labFrameV').textContent = frame;
+  }
+  function chart() {
+    $('#labChartWrap').hidden = mode !== 'launch';
+    if (mode !== 'launch') return;
+    chartData ??= Array.from({ length: 31 }, (_, d) => peakOf(runLab('launch', d), 1).best);
+    const x0 = 52, y0 = 168, k = 1.35;
+    let svg = `<svg viewBox="0 0 820 218" role="img" aria-label="兔子晚几帧按跳，能跳多高">`;
+    for (const [v, t] of [[48, '3 格'], [80, '5 格'], [96, '6 格']]) {
+      const y = y0 - v * k;
+      svg += `<line x1="${x0}" x2="812" y1="${y}" y2="${y}" stroke="${v === 80 ? '#6CD47E' : '#2E4154'}" stroke-dasharray="6 5" stroke-width="2"/><text x="${x0 - 8}" y="${y + 4}" text-anchor="end" font-size="12" class="dim">${t}</text>`;
+    }
+    chartData.forEach((v, d) => {
+      const x = x0 + 6 + d * 24.6, h = v * k;
+      svg += `<rect data-d="${d}" x="${x}" y="${y0 - h}" width="21" height="${h}" fill="${d === param ? '#FFD34D' : v >= 80 ? '#3BB5C4' : '#46525E'}" style="cursor:pointer"><title>晚 ${d} 帧：${v.toFixed(2)} 像素</title></rect>`;
+      if (d % 5 === 0) svg += `<text x="${x + 10.5}" y="${y0 + 16}" text-anchor="middle" font-size="12" class="dim mono">${d}</text>`;
+    });
+    svg += `<text x="${x0}" y="212" font-size="12.5" class="dim">横轴：兔子比狐狸晚几帧按跳。柱子越高，兔子跳得越高；青色的柱子能上 5 格。金色是现在选中的。</text></svg>`;
+    $('#labChart').innerHTML = svg;
+    $$('#labChart rect[data-d]').forEach(el => el.addEventListener('click', () => { param = +el.dataset.d; rng.value = param; $('#labParamV').textContent = param; compute(); chart(); play(); }));
+  }
+  function setMode(m) {
+    mode = m;
+    $$('#labModes .btn').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+    const cfg = CFG[m], label = rng.closest('label');
+    label.style.display = cfg ? '' : 'none';
+    if (cfg) { $('#labParamName').textContent = cfg.name; rng.min = cfg.min; rng.max = cfg.max; rng.value = param = cfg.def; $('#labParamV').textContent = param; }
+    frame = 0; compute(); chart();
+  }
+  function play() {
+    if (REDUCED) { frame = rec.length - 1; draw(); return; }
+    frame = 0; playing = true; acc = 0; last = performance.now(); requestAnimationFrame(tick);
+  }
+  function tick(now) {
+    if (!playing) return;
+    const per = $('#labSlow').checked ? 1000 / 12 : 1000 / 60;
+    acc += now - last; last = now;
+    while (acc >= per) { acc -= per; frame++; }
+    if (frame >= rec.length - 1) { frame = rec.length - 1; playing = false; }
+    draw();
+    if (playing) requestAnimationFrame(tick);
+  }
+  $$('#labModes .btn').forEach(b => b.addEventListener('click', () => { setMode(b.dataset.mode); play(); }));
+  rng.addEventListener('input', () => { param = +rng.value; $('#labParamV').textContent = param; compute(); chart(); playing = false; frame = rec.length - 1; draw(); });
+  rng.addEventListener('change', play);
+  fr.addEventListener('input', () => { playing = false; frame = +fr.value; draw(); });
+  $('#labPlay').addEventListener('click', play);
+  setMode('single');
+  frame = rec.length - 1;
+  draw();
+}
+
+/* ---------- plots made from the same simulation ---------- */
+function plot(el, series, o) {
+  const W = 820, H = o.h, x0 = 58, y0 = H - 34, kx = o.kx, ky = o.ky;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}">`;
+  for (const [v, t] of o.lines) {
+    const y = y0 - v * ky;
+    s += `<line x1="${x0}" x2="${W - 8}" y1="${y}" y2="${y}" stroke="#2E4154" stroke-width="2" stroke-dasharray="5 5"/><text x="${x0 - 8}" y="${y + 4}" text-anchor="end" font-size="12" class="dim">${t}</text>`;
+  }
+  s += `<line x1="${x0}" x2="${W - 8}" y1="${y0}" y2="${y0}" stroke="#8A9BAA" stroke-width="3"/>`;
+  for (let f = 0; f <= o.maxF; f += 5) s += `<text x="${x0 + f * kx}" y="${y0 + 18}" text-anchor="middle" font-size="12" class="dim mono">${f}</text>`;
+  s += `<text x="${W - 8}" y="${y0 + 30}" text-anchor="end" font-size="12" class="dim">第几帧 →</text>`;
+  for (const se of series) {
+    const pts = [[0, 0], ...se.data.map((v, i) => [i + 1, v])];
+    if (se.line) s += `<polyline points="${pts.map(([f, v]) => `${x0 + f * kx},${y0 - v * ky}`).join(' ')}" fill="none" stroke="${se.color}" stroke-width="2.5" opacity=".8"/>`;
+    if (se.dots) pts.forEach(([f, v]) => { s += `<circle cx="${x0 + f * kx}" cy="${y0 - v * ky}" r="4.2" fill="${se.color}"/>`; });
+    let bi = 0; pts.forEach(([, v], i) => { if (v > pts[bi][1]) bi = i; });
+    const [bf, bv] = pts[bi];
+    s += `<circle cx="${x0 + bf * kx}" cy="${y0 - bv * ky}" r="6.5" fill="#FFD34D" stroke="#0B0F14" stroke-width="2"/>`;
+    s += `<text x="${x0 + bf * kx + 10}" y="${y0 - bv * ky - 8}" font-size="13" font-weight="700" style="fill:${se.color}">${se.name}${bv.toFixed(2)}</text>`;
+  }
+  el.innerHTML = s + '</svg>';
+}
+function jumpPlots() {
+  const path = __lab.path();
+  plot($('#jumpPlot'), [{ data: path, color: '#F28C28', dots: true, line: true, name: '最高 ' }],
+    { h: 250, kx: 17.5, ky: 4.0, maxF: path.length, lines: [[16, '1 格'], [32, '2 格'], [48, '3 格']], label: '一次跳跃每一帧的高度' });
+  const hold = n => { const rec = runLab('single', n, 60), d = []; for (let k = 1; k < rec.length; k++) { d.push(riseAt(rec[k], 0)); if (rec[k].p[0].on) break; } return d; };
+  plot($('#hopPlot'), [
+    { data: hold(30), color: '#F28C28', dots: true, line: true, name: '按 30 帧：' },
+    { data: hold(10), color: '#3BB5C4', dots: true, line: true, name: '按 10 帧：' },
+    { data: hold(3), color: '#C9CFD6', dots: true, line: true, name: '按 3 帧：' },
+  ], { h: 230, kx: 17.5, ky: 4.2, maxF: 41, lines: [[16, '1 格'], [32, '2 格']], label: '按住跳跃键的时间不同，跳的高度不同' });
+}
+
+/* ---------- 2.5 coyote time and jump buffer, frame by frame ---------- */
+function strip(el, rows, jumpAt, mark, note) {
+  const n = rows[0].vals.length, cw = 62, lx = 118, rh = 38, top = 58;
+  const W = lx + n * cw + 8, H = top + rows.length * rh + 34;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(note)}">`;
+  for (let i = 0; i < n; i++) s += `<text x="${lx + i * cw + cw / 2}" y="48" text-anchor="middle" font-size="12" class="dim mono">${i + 1}</text>`;
+  s += `<text x="${lx - 10}" y="48" text-anchor="end" font-size="12" class="dim">第几帧</text>`;
+  rows.forEach((row, ri) => {
+    const y = top + ri * rh;
+    s += `<text x="${lx - 10}" y="${y + 23}" text-anchor="end" font-size="13.5">${row.label}</text>`;
+    row.vals.forEach((v, i) => {
+      const on = row.key ? v !== '' : v > 0;
+      const fill = !on ? '#16222F' : row.key ? '#3BB5C4' : '#FFD34D';
+      s += `<rect x="${lx + i * cw + 2}" y="${y + 2}" width="${cw - 4}" height="${rh - 6}" fill="${fill}" stroke="#2E4154" stroke-width="2"/>`;
+      s += `<text x="${lx + i * cw + cw / 2}" y="${y + 23}" text-anchor="middle" font-size="14" class="mono" style="fill:${on ? '#0B0F14' : '#5d6f80'};font-weight:700">${v}</text>`;
+    });
+  });
+  const mx = lx + mark.at * cw;
+  s += `<line x1="${mx}" x2="${mx}" y1="30" y2="${top + rows.length * rh - 4}" stroke="#E2443B" stroke-width="3" stroke-dasharray="6 4"/>`;
+  s += `<text x="${mx}" y="20" text-anchor="middle" font-size="13" font-weight="700" style="fill:#FF8A80">${mark.label}</text>`;
+  s += `<text x="${lx + jumpAt * cw + cw / 2}" y="${top + rows.length * rh + 22}" text-anchor="middle" font-size="14" font-weight="700" class="gold">↑ 起跳</text>`;
+  el.innerHTML = `<figure>${s}</svg><figcaption>${note}</figcaption></figure>`;
+}
+function feelStrips() {
+  strip($('#coyoteViz'), [
+    { label: '按跳跃键', key: true, vals: ['', '', '', '', '', '', '按', '', '', ''] },
+    { label: '跳跃缓冲', vals: [0, 0, 0, 0, 0, 0, 6, 0, 0, 0] },
+    { label: '土狼计数', vals: [6, 6, 6, 5, 4, 3, 2, 0, 0, 0] },
+  ], 6, { at: 3, label: '走出平台边缘' },
+  '<b>按晚了也能跳。</b>站在地上时，土狼计数一直是 6；走出边缘后每帧减 1。第 7 帧才按跳，计数还剩 2，两个计数都不是 0，照样起跳。要是没有土狼时间，从第 4 帧起就跳不起来了。');
+  strip($('#bufferViz'), [
+    { label: '按跳跃键', key: true, vals: ['', '', '按', '', '', '', '', '', '', ''] },
+    { label: '跳跃缓冲', vals: [0, 0, 6, 5, 4, 3, 2, 0, 0, 0] },
+    { label: '土狼计数', vals: [0, 0, 0, 0, 0, 0, 6, 0, 0, 0] },
+  ], 6, { at: 6, label: '落地' },
+  '<b>按早了也能跳。</b>第 3 帧还在空中就按了跳，跳跃缓冲先存成 6，每帧减 1。第 6 帧结束时落地，第 7 帧土狼计数变成 6，缓冲还剩 2，起跳。');
+}
+
+/* ---------- 2.2 the fixed-step clock ---------- */
+function loopViz() {
+  const box = $('#loopViz'), info = $('#loopInfo'), DTms = 1000 / 60, SPAN = 250;
+  function sim(kind) {
+    const frames = []; let t = 0, acc = 0, total = 0, i = 0;
+    for (;;) {
+      const dt = kind === 'hitch' ? (i === 4 ? 140 : DTms) : 1000 / kind;
+      if (t + dt > SPAN + 0.01) break;
+      t += dt; acc += Math.min(dt, 250);
+      let steps = 0;
+      while (acc >= DTms - 1e-9 && steps < 4) { acc -= DTms; steps++; }
+      let drop = 0;
+      if (acc >= DTms - 1e-9) { drop = acc; acc = 0; }
+      frames.push({ t, dt, steps, acc, drop }); total += steps; i++;
+    }
+    return { frames, total };
+  }
+  function show(kind) {
+    const { frames, total } = sim(kind), x0 = 96, X = t => x0 + t / SPAN * 710;
+    let s = `<svg viewBox="0 0 820 178" role="img" aria-label="屏幕刷新和世界的步">`;
+    s += `<text x="8" y="54" font-size="13">画面</text><text x="8" y="80" font-size="13">世界的步</text><text x="8" y="162" font-size="13">存钱罐</text>`;
+    s += `<line x1="${x0}" x2="810" y1="58" y2="58" stroke="#2E4154" stroke-width="2"/>`;
+    let prev = 0;
+    for (const f of frames) {
+      if (f.dt > 100) s += `<rect x="${X(prev)}" y="18" width="${X(f.t) - X(prev)}" height="44" fill="rgba(226,68,59,.18)"/><text x="${(X(prev) + X(f.t)) / 2}" y="34" text-anchor="middle" font-size="12.5" style="fill:#FF8A80">卡了 ${Math.round(f.dt)} 毫秒</text>`;
+      s += `<line x1="${X(f.t)}" x2="${X(f.t)}" y1="40" y2="58" stroke="#C9CFD6" stroke-width="2.5"/>`;
+      for (let k = 0; k < f.steps; k++) s += `<rect x="${X(f.t) - 5}" y="${68 + k * 13}" width="10" height="10" fill="#3BB5C4"/>`;
+      if (f.drop) s += `<text x="${X(f.t) + 9}" y="${118}" font-size="12" style="fill:#FF8A80">扔掉 ${(f.drop / DTms).toFixed(1)} 步</text>`;
+      const hh = Math.max(0, f.acc) / DTms * 22;
+      if (hh > 0.3) s += `<rect x="${X(f.t) - 3}" y="${(166 - hh).toFixed(2)}" width="6" height="${hh.toFixed(2)}" fill="#FFD34D"/>`;
+      prev = f.t;
+    }
+    s += `<line x1="${x0}" x2="810" y1="166" y2="166" stroke="#2E4154" stroke-width="2"/>`;
+    box.innerHTML = s + '</svg>';
+    const extra = {
+      60: '每帧正好走 1 步。',
+      144: '屏幕刷新快，大多数帧一步都不走，大约每 2.4 帧走一步。画面更顺，世界的速度不变。',
+      30: '屏幕刷新慢，每帧走 2 步。画面没那么顺，但人跳得一样高，关卡一样能过。',
+      hitch: '卡住的那一帧本来要补 8 步多，只补了 4 步，剩下的扔掉。游戏会慢一下，但人不会突然闪到很远。',
+    }[kind];
+    info.innerHTML = `这 250 毫秒里：画了 <b>${frames.length}</b> 帧，世界走了 <b>${total}</b> 步（游戏里过了 ${Math.round(total * DTms)} 毫秒）。<br>${extra}`;
+  }
+  $$('#loopBtns .btn').forEach(b => b.addEventListener('click', () => {
+    $$('#loopBtns .btn').forEach(x => x.classList.toggle('on', x === b));
+    show(b.dataset.hz === 'hitch' ? 'hitch' : +b.dataset.hz);
+  }));
+  show(60);
+}
+
+/* ================= diagrams drawn with the game's own pixel art ================= */
+function sceneCollide() {
+  const W = 256, H = 96, s = 5, p = pix($('#cvCollide'), W, H, s), g = p.g, S = v => v * s;
+  R(g, 0, 0, W, H, COL.BG);
+  ground(g, 0, W, 80);
+  for (let y = 32; y < 80; y += 16) wall(g, 80, y, y === 32);
+  hero(g, 0, 68, 66);
+  hero(g, 1, 170, 66);
+  p.show();
+  const ctx = p.ctx;
+  gridOver(ctx, s, W, H, 16, 0.14);
+  Ln(ctx, [[S(128), S(4)], [S(128), S(92)]], 'rgba(201,207,214,.4)', 4, [14, 10]);
+  Bx(ctx, S(80), S(64), S(16), S(16), '#FFD34D', 5, null, 'rgba(255,211,77,.30)');
+  Bx(ctx, S(54), S(66), S(12), S(14), 'rgba(201,207,214,.5)', 3, [8, 8]);
+  Bx(ctx, S(74), S(66), S(12), S(14), '#F4F1E8', 4, [12, 8]);
+  Ar(ctx, S(60), S(58), S(80), S(58), '#FFD34D', 5);
+  T(ctx, '撞进墙里', S(98), S(76), { size: S(4.6) });
+  T(ctx, '贴墙停下', S(20), S(74), { size: S(4.6), color: '#FFD34D' });
+  T(ctx, '想往右走', S(56), S(53), { size: S(4.2), color: '#C9CFD6' });
+  for (const x of [160, 176]) Bx(ctx, S(x), S(80), S(16), S(16), '#FFD34D', 5, null, 'rgba(255,211,77,.30)');
+  Bx(ctx, S(170), S(46), S(12), S(14), 'rgba(201,207,214,.5)', 3, [8, 8]);
+  Bx(ctx, S(170), S(70), S(12), S(14), '#F4F1E8', 4, [12, 8]);
+  Ar(ctx, S(194), S(46), S(194), S(78), '#FFD34D', 5);
+  T(ctx, 'on_ground = true', S(200), S(60), { size: S(4.6), color: '#6CD47E' });
+}
+function sceneSolid() {
+  const W = 320, H = 72, s = 6, p = pix($('#cvSolid'), W, H, s), g = p.g, S = v => v * s;
+  R(g, 0, 0, W, H, COL.BG);
+  ground(g, 0, W, 56);
+  hero(g, 0, 22, 42, 12, 14, 1); hero(g, 1, 34, 42, 12, 14, -1);
+  hero(g, 0, 98, 47, 16, 9, 1); hero(g, 1, 100, 33);
+  hero(g, 0, 184, 42); hero(g, 1, 184, 28);
+  hero(g, 0, 268, 24); hero(g, 1, 268, 10);
+  p.show();
+  const ctx = p.ctx;
+  for (const x of [80, 160, 240]) Ln(ctx, [[S(x), S(4)], [S(x), S(54)]], 'rgba(138,155,170,.3)', 4, [12, 10]);
+  Ar(ctx, S(6), S(36), S(20), S(36), '#FFD34D', 5);
+  Ln(ctx, [[S(34), S(36)], [S(34), S(58)]], '#E2443B', 6);
+  Ar(ctx, S(106), S(6), S(106), S(26), '#FFD34D', 5);
+  Ln(ctx, [[S(92), S(50)], [S(95), S(50)]], '#F4F1E8', 4); Ln(ctx, [[S(117), S(50)], [S(120), S(50)]], '#F4F1E8', 4);
+  Ar(ctx, S(200), S(35), S(218), S(35), '#FFD34D', 5);
+  Ar(ctx, S(200), S(49), S(218), S(49), '#FFD34D', 5);
+  Ar(ctx, S(290), S(44), S(290), S(10), '#FFD34D', 5);
+  Ln(ctx, [[S(274), S(42)], [S(274), S(54)]], 'rgba(242,140,40,.7)', 4, [6, 6]);
+}
+function sceneMush() {
+  const W = 256, H = 80, s = 5, p = pix($('#cvMush'), W, H, s), g = p.g, S = v => v * s;
+  R(g, 0, 0, W, H, COL.BG);
+  for (let x = 16; x < 96; x += 16) wall(g, x, 48, true);
+  wall(g, 16, 16, false); wall(g, 16, 32, false);
+  mushroom(g, 82, 38, 1);
+  ground(g, 128, W, 64);
+  mushroom(g, 185, 54, -1);
+  hero(g, 1, 186, 20);
+  p.show();
+  const ctx = p.ctx;
+  Ln(ctx, [[S(128), S(4)], [S(128), S(76)]], 'rgba(201,207,214,.4)', 4, [14, 10]);
+  ctx.fillStyle = '#E2443B'; ctx.beginPath(); ctx.arc(S(97), S(49), S(1.6), 0, 7); ctx.fill();
+  T(ctx, '这里是空的', S(100), S(58), { size: S(4.6), color: '#FF8A80' });
+  const turn = [];
+  for (let i = 0; i <= 24; i++) { const a = -i / 24 * Math.PI; turn.push([S(87 + 7 * Math.cos(a)), S(33 + 7 * Math.sin(a))]); }
+  Ln(ctx, turn, '#FFD34D', 4);
+  Ar(ctx, S(80), S(31), S(80), S(36), '#FFD34D', 4);
+  T(ctx, '掉头', S(96), S(26), { size: S(4.6), color: '#FFD34D' });
+  T(ctx, '撞墙也掉头', S(36), S(20), { size: S(4.6), color: '#C9CFD6' });
+  Bx(ctx, S(181), S(38), S(22), S(16), null, 0, null, 'rgba(108,212,126,.35)');
+  Bx(ctx, S(170), S(55), S(15), S(9), null, 0, null, 'rgba(226,68,59,.45)');
+  Bx(ctx, S(199), S(55), S(15), S(9), null, 0, null, 'rgba(226,68,59,.45)');
+  Ar(ctx, S(192), S(4), S(192), S(18), '#6CD47E', 4);
+  T(ctx, '从上面落下：踩扁', S(206), S(44), { size: S(4.4), color: '#6CD47E' });
+  T(ctx, '侧面：噗', S(206), S(58), { size: S(4.4), color: '#FF8A80' });
+}
+function sceneSpike() {
+  const W = 64, H = 36, s = 12, p = pix($('#cvSpike'), W, H, s), g = p.g, S = v => v * s;
+  R(g, 0, 0, W, H, COL.BG);
+  spikes(g, 24, 4);
+  ground(g, 0, W, 20);
+  p.show();
+  const ctx = p.ctx;
+  ctx.save(); ctx.beginPath(); ctx.rect(S(24), S(4), S(16), S(16)); ctx.clip(); gridOver(ctx, s, W, H, 1, 0.18); ctx.restore();
+  Bx(ctx, S(24), S(4), S(16), S(16), '#C9CFD6', 3, [10, 8]);
+  Bx(ctx, S(26), S(12), S(12), S(8), '#E2443B', 6, null, 'rgba(226,68,59,.25)');
+  T(ctx, '一格 16×16', S(2), S(9), { size: S(3), color: '#C9CFD6' });
+  T(ctx, '危险区 12×8', S(42), S(17), { size: S(3), color: '#FF8A80' });
+}
+function sceneGates() {
+  const W = 336, H = 80, s = 5, p = pix($('#cvGates'), W, H, s), g = p.g, S = v => v * s;
+  R(g, 0, 0, W, H, COL.BG);
+  for (const [k, o] of [0, 112, 224].entries()) {
+    ground(g, o, o + 112, 64);
+    wall(g, o + 64, 0, false); wall(g, o + 64, 16, false);
+    if (k === 0) { gate(g, o + 64, 32); gate(g, o + 64, 48); plate(g, o + 16, 48, false); hero(g, 0, o + 38, 50); }
+    if (k === 1) { gateOpen(g, o + 64, 32); gateOpen(g, o + 64, 48); plate(g, o + 16, 48, true); hero(g, 0, o + 18, 50); hero(g, 1, o + 66, 50); }
+    if (k === 2) { gate(g, o + 64, 32); gateOpen(g, o + 64, 48); plate(g, o + 16, 48, false); hero(g, 0, o + 38, 50, 12, 14, -1); hero(g, 1, o + 66, 50); }
+  }
+  p.show();
+  const ctx = p.ctx;
+  for (const x of [112, 224]) Ln(ctx, [[S(x), S(4)], [S(x), S(62)]], 'rgba(201,207,214,.4)', 4, [14, 10]);
+  Bx(ctx, S(288), S(48), S(16), S(16), '#FFD34D', 5, [12, 8]);
+  T(ctx, '有人，先不关', S(250), S(44), { size: S(4.6), color: '#FFD34D' });
+  Ar(ctx, S(150), S(40), S(176), S(40), '#FFD34D', 4);
+}
+
+/* ================= 2.12 sounds ================= */
+const WAVES = {"jump":{"ms":130,"env":[0.077,0.159,0.24,0.3,0.299,0.297,0.294,0.292,0.289,0.286,0.284,0.281,0.279,0.276,0.274,0.271,0.268,0.266,0.263,0.261,0.258,0.255,0.253,0.25,0.248,0.245,0.243,0.24,0.237,0.235,0.232,0.23,0.227,0.224,0.222,0.219,0.217,0.214,0.212,0.209,0.206,0.204,0.201,0.199,0.196,0.194,0.191,0.188,0.186,0.183,0.181,0.178,0.176,0.173,0.17,0.168,0.165,0.163,0.16,0.157,0.155,0.152,0.15,0.147,0.145,0.142,0.139,0.137,0.134,0.132,0.129,0.126,0.124,0.121,0.119,0.116,0.114,0.111,0.108,0.106,0.103,0.101,0.098,0.095,0.093,0.09,0.088,0.085,0.083,0.08,0.077,0.075,0.072,0.07,0.067,0.065,0.062,0.059,0.057,0.054,0.052,0.049,0.046,0.044,0.041,0.039,0.036,0.034,0.031,0.028,0.026,0.023,0.021,0.018,0.016,0.012,0.008,0.004,0.002,0.0],"zoom":[-0.094,-0.093,-0.093,-0.093,-0.093,-0.093,-0.093,-0.093,-0.093,-0.093,-0.092,-0.092,-0.092,-0.092,-0.092,-0.092,0.092,0.092,0.092,0.091,0.091,0.091,0.091,0.091,0.091,0.091,0.091,0.091,-0.091,-0.09,-0.09,-0.09,-0.09,-0.09,-0.09,-0.09,-0.09,-0.09,-0.089,-0.089,-0.089,-0.089,-0.089,-0.089,-0.089,-0.089,-0.089,-0.088,-0.088,-0.088,-0.088,-0.088,-0.088,-0.088,-0.088,-0.088,-0.087,-0.087,-0.087,-0.087,-0.087,-0.087,-0.087,-0.087,0.087,0.087,0.086,0.086,0.086,0.086,0.086,0.086,0.086,0.086,0.086,0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.084,-0.084,-0.084,-0.084,-0.084,-0.084,-0.084,-0.084,-0.084,-0.083,-0.083,-0.083,-0.083,-0.083,-0.083,-0.083,-0.083,-0.083,-0.083,-0.082,-0.082,-0.082,-0.082,-0.082,-0.082,-0.082,-0.082,-0.082,0.081,0.081,0.081,0.081,0.081,0.081,0.081,0.081,0.081,0.08,0.08,-0.08,-0.08,-0.08,-0.08,-0.08,-0.08,-0.08,-0.08,-0.079,-0.079,-0.079,-0.079,-0.079,-0.079,-0.079,-0.079,-0.079,-0.078,-0.078,-0.078,-0.078,-0.078,-0.078,-0.078,-0.078,-0.078,-0.077,-0.077,-0.077,-0.077,-0.077,-0.077,-0.077,-0.077,-0.077,-0.076,0.076,0.076,0.076,0.076,0.076,0.076,0.076,0.076,0.076,0.075,0.075,-0.075,-0.075,-0.075,-0.075,-0.075,-0.075,-0.075,-0.074,-0.074,-0.074,-0.074,-0.074,-0.074,-0.074,-0.074,-0.074,-0.073,-0.073,-0.073,-0.073,-0.073,-0.073,-0.073,-0.073,-0.073,-0.072,-0.072,-0.072,-0.072,-0.072,-0.072,-0.072,-0.072,-0.072,-0.072,0.071,0.071,0.071,0.071,0.071,0.071,0.071,0.071,0.071,0.07,0.07,0.07,-0.07,-0.07,-0.07]},"stomp":{"ms":140,"env":[0.081,0.196,0.375,0.404,0.274,0.274,0.365,0.45,0.432,0.396,0.444,0.404,0.402,0.23,0.412,0.411,0.392,0.301,0.377,0.257,0.319,0.323,0.323,0.338,0.306,0.276,0.322,0.321,0.288,0.339,0.272,0.317,0.271,0.24,0.295,0.294,0.3,0.159,0.19,0.262,0.262,0.183,0.213,0.18,0.243,0.208,0.208,0.241,0.138,0.236,0.235,0.179,0.149,0.214,0.122,0.143,0.132,0.134,0.164,0.185,0.095,0.171,0.168,0.149,0.149,0.139,0.131,0.104,0.109,0.118,0.123,0.119,0.114,0.11,0.106,0.095,0.092,0.091,0.089,0.086,0.084,0.082,0.08,0.078,0.076,0.074,0.072,0.07,0.068,0.065,0.063,0.061,0.059,0.057,0.055,0.053,0.051,0.049,0.046,0.044,0.042,0.04,0.038,0.036,0.034,0.032,0.03,0.027,0.025,0.023,0.021,0.019,0.017,0.015,0.013,0.011,0.007,0.004,0.002,0.0],"zoom":[-0.089,-0.089,-0.089,-0.089,-0.089,-0.089,-0.089,-0.089,-0.088,-0.088,-0.088,-0.088,-0.088,-0.088,-0.088,-0.088,-0.088,-0.088,-0.088,-0.088,-0.087,-0.087,-0.087,-0.087,-0.087,-0.087,-0.087,0.087,0.087,0.087,0.087,0.087,0.086,0.086,0.086,0.086,0.086,0.086,0.086,0.086,0.086,0.086,0.086,0.086,0.085,0.085,0.085,0.085,0.085,0.085,0.085,0.085,0.085,0.085,0.085,0.085,0.085,0.084,0.084,0.084,0.084,0.084,0.084,0.084,0.084,0.084,0.084,0.084,0.084,0.083,0.083,0.083,0.083,0.083,0.083,0.083,0.083,0.083,0.083,0.083,0.083,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.081,-0.081,-0.081,-0.081,-0.081,-0.081,-0.081,-0.081,-0.081,-0.081,-0.081,-0.081,-0.08,-0.08,-0.08,-0.08,-0.08,-0.08,-0.08,-0.08,-0.08,-0.08,-0.08,-0.08,-0.08,-0.079,-0.079,-0.079,-0.079,-0.079,-0.079,-0.079,-0.079,-0.079,-0.079,-0.079,-0.079,-0.078,-0.078,-0.078,-0.078,-0.078,-0.078,-0.078,-0.078,-0.078,-0.078,-0.078,-0.078,-0.077,-0.077,-0.077,-0.077,-0.077,-0.077,-0.077,-0.077,-0.077,-0.077,-0.077,-0.077,-0.076,-0.076,-0.076,-0.076,-0.076,-0.076,-0.076,-0.076,-0.076,-0.076,0.076,0.076,0.075,0.075,0.075,0.075,0.075,0.075,0.075,0.075,0.075,0.075,0.075,0.075,0.074,0.074,0.074,0.074,0.074,0.074,0.074,0.074,0.074,0.074,0.074,0.074,0.074,0.073,0.073,0.073,0.073,0.073,0.073,0.073,0.073,0.073,0.073,0.073,0.073,0.072,0.072,0.072,0.072,0.072,0.072,0.072,0.072,0.072,0.072,0.072,0.072,0.071,0.071,0.071,0.071,0.071]},"squash":{"ms":230,"env":[0.045,0.357,0.261,0.425,0.406,0.314,0.388,0.365,0.308,0.348,0.33,0.316,0.302,0.286,0.281,0.273,0.257,0.247,0.233,0.222,0.205,0.197,0.182,0.162,0.149,0.141,0.132,0.122,0.1,0.091,0.082,0.066,0.056,0.04,0.03,0.017,0.063,0.246,0.45,0.44,0.443,0.436,0.433,0.43,0.422,0.419,0.409,0.403,0.39,0.391,0.388,0.381,0.38,0.364,0.368,0.359,0.358,0.341,0.346,0.34,0.332,0.319,0.317,0.311,0.304,0.306,0.301,0.289,0.286,0.28,0.278,0.273,0.264,0.263,0.255,0.251,0.242,0.237,0.229,0.222,0.216,0.184,0.209,0.204,0.198,0.192,0.172,0.185,0.177,0.168,0.153,0.162,0.153,0.145,0.111,0.139,0.13,0.088,0.121,0.113,0.093,0.104,0.082,0.095,0.085,0.062,0.075,0.043,0.066,0.047,0.055,0.043,0.045,0.034,0.032,0.023,0.022,0.007,0.007,0.0],"zoom":[0.261,0.232,0.204,0.176,0.148,0.12,0.092,0.064,0.036,0.008,-0.02,-0.048,-0.076,-0.103,-0.131,-0.159,-0.187,-0.214,-0.242,-0.27,-0.297,-0.325,-0.353,-0.38,-0.403,-0.375,-0.348,-0.32,-0.292,-0.265,-0.237,-0.21,-0.182,-0.154,-0.127,-0.099,-0.072,-0.045,-0.017,0.01,0.037,0.065,0.092,0.119,0.146,0.174,0.201,0.228,0.255,0.282,0.309,0.336,0.363,0.39,0.386,0.359,0.332,0.304,0.277,0.25,0.223,0.196,0.169,0.142,0.115,0.089,0.062,0.035,0.008,-0.019,-0.046,-0.072,-0.099,-0.126,-0.152,-0.179,-0.205,-0.232,-0.259,-0.285,-0.312,-0.338,-0.364,-0.391,-0.378,-0.351,-0.325,-0.298,-0.272,-0.245,-0.219,-0.192,-0.166,-0.139,-0.113,-0.087,-0.06,-0.034,-0.008,0.018,0.044,0.071,0.097,0.123,0.149,0.175,0.201,0.227,0.253,0.279,0.305,0.331,0.357,0.382,0.379,0.353,0.327,0.301,0.275,0.249,0.223,0.197,0.171,0.145,0.119,0.094,0.068,0.042,0.017,-0.009,-0.035,-0.06,-0.086,-0.111,-0.137,-0.163,-0.188,-0.213,-0.239,-0.264,-0.29,-0.315,-0.34,-0.366,-0.388,-0.363,-0.337,-0.312,-0.286,-0.261,-0.236,-0.21,-0.185,-0.16,-0.134,-0.109,-0.084,-0.059,-0.034,-0.008,0.017,0.042,0.067,0.092,0.117,0.142,0.167,0.192,0.216,0.241,0.266,0.291,0.316,0.34,0.365,0.381,0.356,0.331,0.306,0.281,0.256,0.232,0.207,0.182,0.157,0.133,0.108,0.083,0.059,0.034,0.009,-0.015,-0.04,-0.064,-0.089,-0.113,-0.137,-0.162,-0.186,-0.21,-0.235,-0.259,-0.283,-0.308,-0.332,-0.356,-0.38,-0.358,-0.334,-0.309,-0.285,-0.261,-0.236,-0.212,-0.188,-0.164,-0.14,-0.115,-0.091,-0.067]},"death":{"ms":350,"env":[0.304,0.337,0.374,0.364,0.445,0.447,0.45,0.432,0.423,0.378,0.395,0.391,0.429,0.414,0.408,0.407,0.4,0.4,0.404,0.287,0.338,0.391,0.381,0.296,0.357,0.309,0.271,0.268,0.278,0.351,0.309,0.279,0.296,0.269,0.207,0.272,0.255,0.245,0.311,0.309,0.306,0.284,0.231,0.199,0.286,0.215,0.209,0.255,0.268,0.25,0.25,0.2,0.176,0.224,0.232,0.218,0.218,0.189,0.22,0.173,0.214,0.214,0.195,0.099,0.202,0.192,0.16,0.166,0.184,0.183,0.153,0.169,0.169,0.109,0.128,0.082,0.075,0.095,0.064,0.115,0.108,0.108,0.077,0.081,0.101,0.114,0.043,0.07,0.069,0.059,0.069,0.034,0.03,0.07,0.069,0.029,0.028,0.025,0.047,0.036,0.022,0.028,0.034,0.031,0.004,0.018,0.018,0.017,0.022,0.021,0.009,0.009,0.006,0.006,0.01,0.009,0.003,0.002,0.0,0.0],"zoom":[0.226,0.226,0.226,-0.12,-0.12,-0.12,-0.12,-0.279,-0.279,-0.279,-0.279,-0.279,-0.279,-0.279,-0.279,-0.279,-0.279,-0.279,-0.279,-0.279,-0.279,-0.278,-0.278,-0.206,-0.206,-0.206,-0.206,-0.206,-0.206,-0.206,-0.206,-0.206,-0.206,-0.206,-0.206,-0.206,-0.206,-0.206,-0.1,-0.1,-0.1,-0.1,-0.1,-0.1,-0.1,0.243,0.243,0.243,0.243,0.243,0.242,0.242,0.242,0.242,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.082,0.155,0.155,0.155,0.155,0.155,0.155,0.155,0.155,0.155,0.155,0.155,0.155,0.155,0.155,0.155,0.155,0.043,0.043,0.043,-0.296,-0.296,-0.296,-0.296,-0.296,-0.296,-0.296,-0.296,-0.296,-0.296,-0.296,-0.296,-0.115,-0.115,-0.115,-0.115,-0.115,-0.115,-0.115,-0.115,-0.115,-0.115,-0.115,-0.115,-0.115,-0.115,-0.115,-0.115,-0.269,-0.269,-0.269,-0.269,-0.269,-0.269,-0.269,-0.269,-0.269,-0.268,-0.268,-0.268,-0.268,-0.268,0.068,0.068,0.119,0.119,0.119,0.119,0.119,0.119,0.119,0.119,0.119,0.119,0.119,0.119,0.119,0.119,0.119,0.119,0.184,0.184,0.184,0.184,0.184,0.184,0.184,0.184,0.184,0.183,0.183,0.183,0.183,0.183,0.183,0.183,0.267,0.267,0.267,0.267,0.267,0.267,0.266,0.266,0.266,0.266,-0.067,-0.067,-0.067,-0.067,-0.067,-0.067,-0.208,-0.208,-0.208,-0.207,-0.207,-0.207,-0.207,-0.207,-0.207,-0.207,-0.207,-0.207,-0.207,-0.207,-0.207,-0.207,-0.043,-0.043,-0.043,-0.043,-0.043,-0.043,-0.043,-0.043,-0.043,-0.043,-0.043,-0.043,-0.043,-0.043,-0.043,-0.043,-0.158,-0.158,-0.158,-0.158,-0.158,-0.158,0.172,0.172]},"fruit":{"ms":130,"env":[0.077,0.158,0.235,0.29,0.289,0.282,0.275,0.268,0.261,0.255,0.248,0.241,0.234,0.227,0.22,0.213,0.206,0.2,0.193,0.186,0.179,0.172,0.165,0.159,0.152,0.145,0.138,0.131,0.124,0.118,0.111,0.104,0.097,0.09,0.083,0.077,0.07,0.063,0.056,0.049,0.042,0.035,0.028,0.022,0.015,0.008,0.067,0.15,0.231,0.3,0.299,0.295,0.291,0.287,0.282,0.278,0.274,0.27,0.265,0.261,0.257,0.253,0.248,0.244,0.24,0.235,0.231,0.227,0.222,0.218,0.214,0.21,0.205,0.201,0.197,0.193,0.188,0.184,0.18,0.176,0.171,0.167,0.163,0.158,0.154,0.15,0.146,0.141,0.137,0.133,0.128,0.124,0.12,0.116,0.111,0.107,0.103,0.098,0.094,0.09,0.086,0.081,0.077,0.073,0.069,0.064,0.06,0.056,0.051,0.047,0.043,0.038,0.034,0.03,0.026,0.02,0.013,0.007,0.003,0.001],"zoom":[-0.155,-0.155,-0.155,-0.155,0.154,0.154,0.154,0.154,0.154,0.153,0.153,0.153,0.153,-0.153,-0.153,-0.152,-0.152,-0.152,-0.152,-0.152,-0.151,0.151,0.151,0.151,0.151,0.151,0.15,0.15,0.15,-0.15,-0.15,-0.15,-0.149,-0.149,-0.149,-0.149,-0.149,-0.148,0.148,0.148,0.148,0.148,0.148,0.147,0.147,0.147,-0.147,-0.147,-0.146,-0.146,-0.146,-0.146,-0.146,-0.146,0.145,0.145,0.145,0.145,0.145,0.145,0.144,0.144,0.144,-0.144,-0.144,-0.143,-0.143,-0.143,-0.143,-0.143,-0.143,0.142,0.142,0.142,0.142,0.142,0.141,0.141,0.141,-0.141,-0.141,-0.141,-0.14,-0.14,-0.14,-0.14,-0.14,-0.14,0.139,0.139,0.139,0.139,0.139,0.138,0.138,0.138,-0.138,-0.138,-0.138,-0.137,-0.137,-0.137,-0.137,-0.137,-0.136,0.136,0.136,0.136,0.136,0.136,0.135,0.135,0.135,-0.135,-0.135,-0.134,-0.134,-0.134,-0.134,-0.134,-0.134,0.133,0.133,0.133,0.133,0.133,0.133,0.132,0.132,0.132,-0.132,-0.132,-0.131,-0.131,-0.131,-0.131,-0.131,-0.131,0.13,0.13,0.13,0.13,0.13,0.129,0.129,0.129,-0.129,-0.129,-0.129,-0.128,-0.128,-0.128,-0.128,-0.128,-0.128,0.127,0.127,0.127,0.127,0.127,0.126,0.126,0.126,-0.126,-0.126,-0.126,-0.125,-0.125,-0.125,-0.125,-0.125,0.124,0.124,0.124,0.124,0.124,0.124,0.123,0.123,0.123,-0.123,-0.123,-0.123,-0.122,-0.122,-0.122,-0.122,-0.122,0.121,0.121,0.121,0.121,0.121,0.121,0.12,0.12,-0.12,-0.12,-0.12,-0.119,-0.119,-0.119,-0.119,-0.119,-0.119,0.118,0.118,0.118,0.118,0.118,0.117,0.117,0.117,-0.117,-0.117,-0.117,-0.116,-0.116,-0.116,-0.116]},"key":{"ms":270,"env":[0.189,0.333,0.33,0.314,0.297,0.281,0.265,0.248,0.232,0.216,0.199,0.183,0.167,0.151,0.134,0.118,0.102,0.085,0.069,0.053,0.036,0.02,0.147,0.329,0.333,0.317,0.301,0.284,0.268,0.252,0.235,0.219,0.203,0.187,0.17,0.154,0.138,0.121,0.105,0.089,0.072,0.056,0.04,0.024,0.108,0.291,0.333,0.32,0.304,0.288,0.271,0.255,0.239,0.223,0.206,0.19,0.174,0.157,0.141,0.125,0.108,0.092,0.076,0.06,0.043,0.027,0.065,0.26,0.35,0.346,0.339,0.333,0.326,0.319,0.312,0.305,0.299,0.292,0.285,0.278,0.272,0.265,0.258,0.251,0.244,0.238,0.231,0.224,0.217,0.211,0.204,0.197,0.19,0.183,0.177,0.17,0.163,0.156,0.149,0.143,0.136,0.129,0.122,0.116,0.109,0.102,0.095,0.088,0.082,0.075,0.068,0.061,0.054,0.048,0.041,0.034,0.027,0.02,0.011,0.003],"zoom":[-0.067,-0.067,-0.066,-0.066,-0.066,-0.065,-0.065,-0.065,-0.064,-0.064,-0.064,-0.063,-0.063,-0.063,-0.062,-0.062,-0.062,0.061,0.061,0.061,0.06,0.06,-0.06,-0.059,-0.059,-0.059,-0.058,-0.058,-0.058,-0.057,-0.057,-0.057,-0.057,-0.056,-0.056,-0.056,-0.055,-0.055,-0.055,0.054,0.054,0.054,0.053,0.053,-0.053,-0.052,-0.052,-0.052,-0.051,-0.051,-0.051,-0.05,-0.05,-0.05,-0.049,-0.049,-0.049,-0.048,-0.048,-0.048,-0.047,0.047,0.047,0.046,0.046,0.046,0.045,-0.045,-0.045,-0.044,-0.044,-0.044,-0.043,-0.043,-0.043,-0.042,-0.042,-0.042,-0.041,-0.041,-0.041,-0.04,-0.04,0.04,0.039,0.039,0.039,0.038,0.038,-0.038,-0.037,-0.037,-0.037,-0.036,-0.036,-0.036,-0.035,-0.035,-0.035,-0.034,-0.034,-0.034,-0.034,-0.033,-0.033,-0.033,0.032,0.032,0.032,0.031,0.031,-0.031,-0.03,-0.03,-0.03,-0.029,-0.029,-0.029,-0.028,-0.028,-0.028,-0.027,-0.027,-0.027,-0.026,-0.026,-0.026,-0.025,0.025,0.025,0.024,0.024,0.024,0.023,-0.023,-0.023,-0.022,-0.022,-0.022,-0.021,-0.021,-0.021,-0.02,-0.02,-0.02,-0.019,-0.019,-0.019,-0.018,-0.018,0.018,0.017,0.017,0.017,0.016,0.016,-0.016,-0.015,-0.015,-0.015,-0.014,-0.014,-0.014,-0.013,-0.013,-0.013,-0.012,-0.012,-0.012,-0.011,-0.011,-0.011,-0.01,0.01,0.01,0.01,0.009,0.009,-0.009,-0.008,-0.008,-0.008,-0.007,-0.007,-0.007,-0.006,-0.006,-0.006,-0.005,-0.005,-0.005,-0.004,-0.004,-0.004,-0.003,0.003,0.003,0.002,0.002,0.002,0.001,-0.001,-0.001,-0.0,0.0,0.004,0.008,0.012,-0.016,-0.02,-0.024,-0.029,-0.033,-0.037,-0.041,-0.045,-0.049,-0.053,-0.057,-0.061]},"door-open":{"ms":320,"env":[0.152,0.275,0.281,0.11,0.209,0.173,0.161,0.26,0.226,0.213,0.206,0.206,0.159,0.155,0.045,0.104,0.096,0.094,0.068,0.055,0.011,0.01,0.129,0.389,0.394,0.383,0.372,0.361,0.35,0.339,0.328,0.317,0.306,0.296,0.285,0.274,0.263,0.252,0.241,0.23,0.219,0.208,0.197,0.186,0.175,0.164,0.153,0.142,0.131,0.12,0.109,0.099,0.088,0.077,0.066,0.055,0.044,0.033,0.022,0.011,0.261,0.4,0.397,0.39,0.383,0.376,0.369,0.363,0.356,0.349,0.342,0.335,0.328,0.321,0.315,0.308,0.301,0.294,0.287,0.28,0.274,0.267,0.26,0.253,0.246,0.239,0.233,0.226,0.219,0.212,0.205,0.198,0.192,0.185,0.178,0.171,0.164,0.157,0.15,0.144,0.137,0.13,0.123,0.116,0.109,0.103,0.096,0.089,0.082,0.075,0.068,0.062,0.055,0.048,0.041,0.034,0.027,0.021,0.013,0.003],"zoom":[0.284,0.284,0.284,0.284,0.284,0.283,0.283,0.283,0.283,0.283,0.282,0.282,0.282,0.282,0.282,0.282,0.281,0.281,0.281,0.281,0.281,0.28,0.28,0.28,0.28,0.28,-0.28,-0.279,-0.279,-0.279,-0.279,-0.279,-0.278,-0.278,-0.278,-0.278,-0.278,-0.277,-0.277,-0.277,-0.277,-0.277,-0.277,-0.276,-0.276,-0.276,-0.276,-0.276,-0.275,-0.275,-0.275,-0.275,-0.275,-0.274,0.274,0.274,0.274,0.274,0.274,0.273,0.273,0.273,0.273,0.273,0.272,0.272,0.272,0.272,0.272,0.271,0.271,0.271,0.271,0.271,0.271,0.27,0.27,0.27,0.27,0.27,0.269,0.269,-0.269,-0.269,-0.269,-0.269,-0.268,-0.268,-0.268,-0.268,-0.268,-0.267,-0.267,-0.267,-0.267,-0.267,-0.266,-0.266,-0.266,-0.266,-0.266,-0.266,-0.265,-0.265,-0.265,-0.265,-0.265,-0.264,-0.264,-0.264,0.264,0.264,0.263,0.263,0.263,0.263,0.263,0.263,0.262,0.262,0.262,0.262,0.262,0.261,0.261,0.261,0.261,0.261,0.261,0.26,0.26,0.26,0.26,0.26,0.259,0.259,0.259,0.259,-0.259,-0.258,-0.258,-0.258,-0.258,-0.258,-0.258,-0.257,-0.257,-0.257,-0.257,-0.257,-0.256,-0.256,-0.256,-0.256,-0.256,-0.256,-0.255,-0.255,-0.255,-0.255,-0.255,-0.254,-0.254,-0.254,-0.254,-0.254,0.253,0.253,0.253,0.253,0.253,0.253,0.252,0.252,0.252,0.252,0.252,0.251,0.251,0.251,0.251,0.251,0.25,0.25,0.25,0.25,0.25,0.25,0.249,0.249,0.249,0.249,0.249,0.248,-0.248,-0.248,-0.248,-0.248,-0.248,-0.247,-0.247,-0.247,-0.247,-0.247,-0.246,-0.246,-0.246,-0.246,-0.246,-0.245,-0.245,-0.245,-0.245,-0.245,-0.245,-0.244,-0.244,-0.244,-0.244,-0.244]},"gate-open":{"ms":250,"env":[0.129,0.277,0.294,0.32,0.295,0.4,0.28,0.165,0.355,0.247,0.246,0.274,0.32,0.244,0.387,0.079,0.275,0.361,0.396,0.266,0.37,0.198,0.34,0.34,0.281,0.341,0.343,0.189,0.266,0.328,0.274,0.24,0.239,0.07,0.275,0.274,0.178,0.259,0.217,0.206,0.161,0.277,0.275,0.172,0.204,0.272,0.273,0.273,0.265,0.263,0.262,0.261,0.153,0.228,0.228,0.146,0.179,0.235,0.161,0.15,0.221,0.225,0.099,0.202,0.155,0.131,0.177,0.145,0.096,0.195,0.185,0.185,0.16,0.158,0.137,0.087,0.154,0.151,0.109,0.109,0.128,0.134,0.133,0.113,0.112,0.107,0.078,0.085,0.11,0.115,0.114,0.1,0.077,0.082,0.073,0.044,0.079,0.07,0.065,0.067,0.066,0.074,0.04,0.041,0.047,0.044,0.048,0.047,0.04,0.039,0.037,0.031,0.03,0.019,0.013,0.019,0.014,0.011,0.003,0.001],"zoom":[0.008,0.008,0.008,0.008,0.008,0.008,0.008,0.008,0.008,0.111,0.111,0.111,0.111,0.111,0.111,0.111,0.111,0.11,0.11,0.11,0.11,0.11,0.11,0.11,-0.188,-0.188,-0.188,-0.188,-0.188,-0.188,-0.188,-0.188,-0.188,-0.068,-0.068,-0.068,-0.068,-0.068,-0.068,-0.068,-0.068,-0.068,-0.068,-0.068,-0.068,-0.068,-0.068,-0.068,-0.068,-0.068,-0.068,-0.068,-0.067,-0.067,-0.067,-0.067,-0.067,-0.067,-0.204,-0.204,-0.204,-0.203,-0.203,-0.203,-0.203,-0.203,-0.203,-0.203,-0.203,-0.203,-0.203,-0.203,-0.203,-0.203,-0.203,-0.203,-0.203,-0.203,-0.202,-0.202,-0.202,-0.202,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,0.272,0.272,0.272,0.272,0.272,0.272,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.266,0.266,0.266,0.266,0.266,0.266,0.266,0.266,0.266,0.266,0.266,0.265,0.265,0.265,0.265,0.265,0.265,0.265,0.265,0.265,0.265,0.265,0.265,0.265,0.264,0.273,0.273,0.273,0.272,0.272,0.272,0.272,0.272,0.272,0.272,0.272,0.272,0.272,0.272,0.272,0.271,0.271,0.271,0.271,0.271,0.271,0.271,-0.014,-0.014,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.085,-0.084,-0.224,-0.224,-0.224,-0.224,-0.224,-0.224,-0.223,-0.223,-0.223,-0.223,-0.223,-0.223,-0.223,-0.223,-0.223]},"gate-close":{"ms":160,"env":[0.145,0.185,0.444,0.45,0.299,0.314,0.312,0.308,0.333,0.332,0.304,0.168,0.276,0.19,0.397,0.395,0.277,0.276,0.285,0.283,0.267,0.164,0.331,0.235,0.307,0.307,0.303,0.288,0.224,0.221,0.102,0.281,0.25,0.246,0.232,0.229,0.261,0.258,0.313,0.311,0.149,0.193,0.097,0.282,0.05,0.082,0.237,0.261,0.26,0.256,0.17,0.168,0.129,0.107,0.216,0.215,0.211,0.209,0.207,0.215,0.214,0.046,0.061,0.183,0.181,0.177,0.141,0.092,0.134,0.132,0.128,0.155,0.15,0.146,0.137,0.133,0.128,0.124,0.092,0.089,0.093,0.092,0.089,0.086,0.081,0.073,0.071,0.07,0.073,0.069,0.065,0.063,0.061,0.058,0.056,0.054,0.052,0.05,0.048,0.045,0.043,0.041,0.039,0.037,0.035,0.032,0.03,0.028,0.026,0.024,0.022,0.019,0.017,0.015,0.013,0.011,0.008,0.004,0.002,0.0],"zoom":[-0.09,-0.134,-0.134,-0.134,-0.134,-0.134,-0.134,-0.134,-0.134,-0.134,-0.133,-0.133,-0.133,-0.133,-0.133,-0.133,-0.133,-0.133,-0.133,-0.133,-0.132,-0.132,-0.132,-0.132,-0.132,-0.132,-0.132,-0.132,-0.132,-0.131,-0.131,-0.131,-0.131,-0.131,-0.131,-0.131,-0.131,-0.131,-0.13,-0.13,-0.13,-0.13,-0.13,-0.13,-0.13,-0.13,-0.13,-0.129,-0.129,-0.129,-0.129,-0.129,-0.129,-0.129,-0.129,-0.129,-0.129,-0.128,-0.128,-0.128,-0.128,0.088,0.088,0.088,0.088,0.088,0.088,0.088,0.088,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.155,0.155,0.155,0.155,0.154,0.154,0.154,0.154,0.154,0.154,0.153,0.153,0.153,0.153,0.153,0.153,0.153,0.152,0.152,0.152,0.152,0.152,0.152,0.151,0.151,0.151,0.151,0.151,0.151,0.15,0.15,0.15,0.15,0.15,0.15,0.149,0.149,0.149,0.149,0.149,0.149,0.148,0.148,0.148,0.148,0.148,0.148,0.147,0.147,0.147,0.147,0.147,0.147,0.147,0.146,0.146,0.146,0.146,0.146,0.146,0.145,0.145,0.145,0.145,0.145,0.145,0.144,0.144,0.144,0.144,0.144,0.144,0.143,0.143,-0.058,-0.058,-0.058,-0.058,-0.058,-0.058,-0.058,-0.058,-0.058,-0.058,-0.058,-0.058,-0.058,-0.058,-0.058,-0.137,-0.137,-0.137,-0.137,-0.137,-0.137,-0.137,-0.136,-0.136,-0.136,-0.136,-0.136,-0.136,-0.135,-0.135,-0.135,-0.135,-0.135,-0.135,-0.134,-0.134,-0.134,-0.134,-0.134,-0.134,-0.134,-0.133,-0.133,-0.133,-0.133,-0.133,-0.133,-0.132,-0.132,-0.132,-0.132,-0.132,-0.132,-0.132,-0.131,-0.131,-0.131,-0.131,-0.131]},"clear":{"ms":600,"env":[0.435,0.43,0.405,0.38,0.355,0.329,0.304,0.279,0.253,0.228,0.203,0.177,0.152,0.126,0.101,0.076,0.051,0.025,0.435,0.43,0.405,0.38,0.354,0.329,0.304,0.279,0.253,0.228,0.203,0.177,0.152,0.126,0.101,0.076,0.051,0.025,0.435,0.43,0.405,0.38,0.354,0.329,0.304,0.278,0.253,0.228,0.203,0.177,0.152,0.126,0.101,0.076,0.051,0.025,0.45,0.449,0.442,0.435,0.428,0.421,0.414,0.407,0.4,0.393,0.387,0.38,0.373,0.366,0.359,0.352,0.345,0.338,0.331,0.324,0.317,0.311,0.304,0.297,0.29,0.283,0.276,0.269,0.262,0.255,0.248,0.242,0.235,0.228,0.221,0.214,0.207,0.2,0.193,0.186,0.18,0.173,0.166,0.159,0.152,0.145,0.138,0.131,0.124,0.117,0.11,0.104,0.097,0.09,0.083,0.076,0.069,0.062,0.055,0.048,0.041,0.035,0.028,0.021,0.014,0.006],"zoom":[-0.082,-0.087,-0.092,-0.097,-0.102,-0.107,-0.112,-0.117,-0.122,-0.127,-0.133,-0.138,-0.143,-0.148,-0.153,-0.158,-0.163,0.168,0.173,0.178,0.183,0.188,0.193,0.197,0.202,0.207,0.212,0.217,0.222,0.227,0.232,0.237,0.242,0.247,-0.252,-0.257,-0.262,-0.266,-0.271,-0.276,-0.281,-0.286,-0.291,-0.296,-0.301,-0.305,-0.31,-0.315,-0.32,-0.325,0.33,0.334,0.339,0.344,0.349,0.354,0.358,0.363,0.368,0.373,0.378,0.382,0.387,0.392,0.397,0.401,0.406,-0.411,-0.415,-0.42,-0.425,-0.43,-0.434,-0.435,-0.435,-0.435,-0.434,-0.434,-0.434,-0.434,-0.434,-0.433,-0.433,-0.433,0.433,0.432,0.432,0.432,0.432,0.431,0.431,0.431,0.431,0.431,0.43,0.43,0.43,0.43,0.429,0.429,0.429,-0.429,-0.428,-0.428,-0.428,-0.428,-0.428,-0.427,-0.427,-0.427,-0.427,-0.426,-0.426,-0.426,-0.426,-0.425,-0.425,0.425,0.425,0.425,0.424,0.424,0.424,0.424,0.423,0.423,0.423,0.423,0.422,0.422,0.422,0.422,0.422,0.421,-0.421,-0.421,-0.421,-0.42,-0.42,-0.42,-0.42,-0.42,-0.419,-0.419,-0.419,-0.419,-0.418,-0.418,-0.418,-0.418,-0.417,0.417,0.417,0.417,0.417,0.416,0.416,0.416,0.416,0.415,0.415,0.415,0.415,0.414,0.414,0.414,0.414,0.414,-0.413,-0.413,-0.413,-0.413,-0.412,-0.412,-0.412,-0.412,-0.411,-0.411,-0.411,-0.411,-0.411,-0.41,-0.41,-0.41,0.41,0.409,0.409,0.409,0.409,0.408,0.408,0.408,0.408,0.408,0.407,0.407,0.407,0.407,0.406,0.406,0.406,-0.406,-0.405,-0.405,-0.405,-0.405,-0.405,-0.404,-0.404,-0.404,-0.404,-0.403,-0.403,-0.403,-0.403,-0.403,-0.402,-0.402,0.402,0.402]}};
+const SND = [
+  ['jump', '起跳', 'Jumped', '细方波，280 Hz 滑到 560 Hz，0.13 秒。音调往上走，就像往上跳。'],
+  ['stomp', '踩扁蘑菇', 'MushroomStomped', '噪声 3000→800 Hz（“嚓”）叠上方波 360→110 Hz（“咚”）。'],
+  ['squash', '队友被压扁', 'Squashed', '三角波 150→450 Hz，接着 450→120 Hz：“啵～嘤”。'],
+  ['death', '“噗”', 'Died', '噪声 2500→300 Hz 叠上方波 420→90 Hz，0.35 秒，一路往下沉。'],
+  ['fruit', '捡果子', 'FruitTaken', '方波两个高音：988 Hz（B5），然后 1319 Hz（E6），“叮叮”。'],
+  ['key', '拿到钥匙', 'KeyTaken', '细方波琶音 784、988、1175、1568 Hz：G 大三和弦往上走。'],
+  ['door-open', '开门', 'DoorOpened', '一小段噪声“咔哒”，然后方波 392 Hz（G4）、523 Hz（C5）。'],
+  ['gate-open', '闸门打开', 'GateOpened', '方波 110→220 Hz 叠上 900 Hz 噪声，像机器“嗡”地升起来。'],
+  ['gate-close', '闸门关上', 'GateClosed', '方波 220→70 Hz 叠上噪声 600→200 Hz，“咣”地落下。'],
+  ['clear', '过关', 'LevelComplete', '方波琶音 523、659、784、1047 Hz（C5 E5 G5 C6）：C 大三和弦。'],
+];
+function sounds() {
+  const shapes = [
+    ['方波', ph => (ph % 1 < 0.5 ? 1 : -1)],
+    ['细方波（25%）', ph => (ph % 1 < 0.25 ? 1 : -1)],
+    ['三角波', ph => 1 - 4 * Math.abs((ph % 1) - 0.5)],
+    ['噪声', (() => { let seed = 0x2545f491 >>> 0; const v = []; for (let i = 0; i < 13; i++) { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; v.push((seed >>> 8) / (1 << 24) * 2 - 1); } return ph => v[Math.floor(ph * 4)]; })()],
+  ];
+  $('#waveShapes').innerHTML = shapes.map(([name, fn]) => {
+    let d = '';
+    for (let i = 0; i <= 600; i++) { const ph = i / 600 * 3; d += (i ? 'L' : 'M') + (6 + i / 600 * 188).toFixed(1) + ' ' + (45 - fn(Math.min(ph, 2.9999)) * 30).toFixed(1); }
+    return `<div><svg viewBox="0 0 200 90" style="background:#0B0F14;border:1px solid #2E4154"><line x1="0" x2="200" y1="45" y2="45" stroke="#2E4154" stroke-width="1.5"/><path d="${d}" fill="none" stroke="#FFD34D" stroke-width="2.4"/></svg><div class="cap"><b>${name}</b></div></div>`;
+  }).join('');
+
+  const env = WAVES.jump.env, x0 = 60, x1 = 760, yb = 186, hh = 150;
+  let s = `<svg viewBox="0 0 820 222" role="img" aria-label="起跳声的音高和音量">`;
+  env.forEach((v, i) => { const h = v / 0.3 * hh; s += `<rect x="${x0 + i / env.length * (x1 - x0)}" y="${yb - h}" width="${(x1 - x0) / env.length - 1}" height="${h}" fill="#223346"/>`; });
+  let pd = '', ad = '';
+  for (let i = 0; i <= 200; i++) {
+    const t = i / 200, x = x0 + t * (x1 - x0), f = 280 * Math.pow(2, t), a = Math.min(t * 0.13 / 0.004, 1) * (1 - t);
+    pd += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + (yb - (f - 240) / (600 - 240) * hh).toFixed(1);
+    ad += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + (yb - a * hh).toFixed(1);
+  }
+  s += `<path d="${pd}" fill="none" stroke="#FFD34D" stroke-width="3.5"/><path d="${ad}" fill="none" stroke="#3BB5C4" stroke-width="3.5"/>`;
+  s += `<line x1="${x0}" x2="${x1}" y1="${yb}" y2="${yb}" stroke="#8A9BAA" stroke-width="2"/>`;
+  s += `<text x="${x0}" y="${yb + 20}" font-size="12" class="dim mono">0 秒</text><text x="${x1}" y="${yb + 20}" text-anchor="end" font-size="12" class="dim mono">0.13 秒</text>`;
+  s += `<text x="${x0 + 8}" y="${yb - (280 - 240) / 360 * hh - 8}" font-size="13" class="gold">280 Hz</text><text x="${x1 - 6}" y="${yb - (560 - 240) / 360 * hh - 10}" text-anchor="end" font-size="13" class="gold">560 Hz ↗ 音高</text>`;
+  s += `<text x="${x0 + 30}" y="${yb - hh + 16}" font-size="13" style="fill:#3BB5C4">音量 ↘</text>`;
+  s += `<text x="${(x0 + x1) / 2}" y="${yb + 20}" text-anchor="middle" font-size="12" class="dim">背景的深色柱子：真实 WAV 文件里每一小段的音量</text>`;
+  $('#glideViz').innerHTML = s + '</svg>';
+
+  $('#sndCards').innerHTML = SND.map(([file, name, ev, recipe]) => {
+    const w = WAVES[file], pk = Math.max(...w.env);
+    const bars = w.env.map((v, i) => `<rect x="${i * 5}" y="${40 - v / pk * 36}" width="4" height="${v / pk * 36}" fill="#3BB5C4"/>`).join('');
+    const zm = Math.max(...w.zoom.map(Math.abs)) || 1;
+    const line = w.zoom.map((v, i) => `${(i / (w.zoom.length - 1) * 600).toFixed(1)},${(30 - v / zm * 26).toFixed(1)}`).join(' ');
+    return `<div class="sc"><h5>${name}<small>${ev} · ${w.ms} 毫秒</small></h5><p>${recipe}</p>
+      <svg viewBox="0 0 600 42" preserveAspectRatio="none" style="height:42px">${bars}</svg>
+      <svg viewBox="0 0 600 60" preserveAspectRatio="none" style="height:46px;margin-top:4px"><polyline points="${line}" fill="none" stroke="#FFD34D" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>
+      <audio controls preload="metadata" src="sounds/${file}.wav"></audio></div>`;
+  }).join('');
+}
+
+/* ================= 2.13 the sprite zoo ================= */
+function zoo() {
+  const items = [
+    ['玩家 1', g => hero(g, 0, 12, 14, 12, 14, 1)],
+    ['玩家 2', g => hero(g, 1, 12, 14, 12, 14, -1)],
+    ['被压扁的玩家 2', g => hero(g, 1, 10, 19, 16, 9, 1)],
+    ['蘑菇', g => mushroom(g, 11, 18, -1)],
+    ['踩扁的蘑菇', g => mushroom(g, 11, 18, -1, false)],
+    ['钥匙', g => key(g, 13, 13)],
+    ['果子', g => fruit(g, 13, 13)],
+    ['尖刺', g => spikes(g, 10, 10)],
+    ['墙（上面是空的）', g => wall(g, 10, 10, true)],
+    ['闸门：关', g => gate(g, 10, 10)],
+    ['闸门：开', g => gateOpen(g, 10, 10)],
+    ['压力板', g => plate(g, 10, 10, false)],
+    ['压力板：踩住', g => plate(g, 10, 10, true)],
+    ['门：关', g => door(g, { x: 2, y: 2, w: 32, h: 32 }, false)],
+    ['门：开', g => door(g, { x: 2, y: 2, w: 32, h: 32 }, true)],
+    ['“噗”的烟雾', g => { for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 + 0.2, r = 8 + (k % 3) * 2; R(g, Math.round(18 + Math.cos(a) * r - 1.5), Math.round(18 + Math.sin(a) * r - 1.5), 3, 3, `rgba(208,214,220,${0.45 + (k % 2) * 0.45})`); } }],
+  ];
+  const box = $('#zoo');
+  box.innerHTML = items.map(([name], i) => `<div><canvas class="px" id="zoo${i}" style="border:2px solid #0B0F14"></canvas><div class="cap">${name}</div></div>`).join('');
+  items.forEach(([, fn], i) => {
+    const p = pix($(`#zoo${i}`), 36, 36, 6);
+    R(p.g, 0, 0, 36, 36, COL.BG);
+    fn(p.g);
+    p.show();
+    gridOver(p.ctx, 6, 36, 36, 1, 0.09);
+  });
+}
+
+/* ================= bar charts ================= */
+function bars(el, rows) {
+  const max = Math.max(...rows.map(r => r[1]));
+  el.innerHTML = rows.map(([name, n, o, desc]) => `<div><span>${name}</span><span class="bw"><i class="${o ? 'o' : ''}" style="width:${(n / max * 62).toFixed(1)}%"></i><em>${desc || ''}</em></span><b>${n}</b></div>`).join('');
+}
+
+/* ================= start ================= */
+buildCode();
+buildToc();
+heroGround();
+sceneHeights();
+explorer();
+loopViz();
+lab();
+jumpPlots();
+feelStrips();
+sceneCollide();
+sceneSolid();
+sceneMush();
+sceneSpike();
+sceneGates();
+sounds();
+zoo();
+bars($('#lineBars'), [
+  ['sim/world.rs', 483, 0, '世界：把各种机制串起来'], ['render.rs', 390, 1, '画画'], ['main.rs', 269, 1, '窗口、按键、节拍、各个画面'],
+  ['sfx.rs', 223, 0, '算声音'], ['sim/level.rs', 204, 0, '读关卡'], ['sim/physics.rs', 142, 0, '盒子、碰撞、常量'],
+  ['sim/player.rs', 91, 0, '按键变速度'], ['audio.rs', 60, 1, '放声音'], ['sim/mushroom.rs', 56, 0, '蘑菇'], ['util.rs', 22, 0, '小工具'],
+]);
+bars($('#testBars'), [
+  ['level_solutions', 19, 1, '每关能通关 + 一个人过不去'], ['level_parse', 18, 0, '读关卡、各种报错'],
+  ['items', 16, 0, '钥匙、门、果子、尖刺、重生'], ['movement', 14, 0, '跑、跳、撞墙、手感'],
+  ['stacking', 12, 0, '叠罗汉、驮着走、弹射、5 格和 6 格'], ['plates', 10, 0, '压力板、闸门、活板门'],
+  ['mushrooms', 8, 0, '巡逻、踩扁、两只蘑菇'], ['sfx', 6, 0, '声音'], ['util', 5, 0, '时间显示、放大倍数'],
+  ['shipped_levels', 3, 1, '9 个关卡文件：大小、门宽、出生点'],
+]);
+if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+</script>
+</body>
+</html>
