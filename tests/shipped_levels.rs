@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
-use together_home::sim::level::{parse_level, Level, Tile};
+use together_home::sim::level::{parse_playable, Level, Tile};
 use together_home::util::level_files;
 
 fn levels_dir() -> PathBuf {
@@ -15,17 +15,29 @@ fn shipped() -> Vec<(String, Level)> {
         .into_iter()
         .map(|f| {
             let text = fs::read_to_string(levels_dir().join(&f)).unwrap_or_else(|e| panic!("{f}: {e}"));
-            let level = parse_level(&text).unwrap_or_else(|e| panic!("{f}: {e}"));
+            let level = parse_playable(&text).unwrap_or_else(|e| panic!("{f}: {e}"));
             (f, level)
         })
         .collect()
 }
 
 #[test]
-fn every_level_parses_and_is_one_screen() {
+fn every_level_is_playable_and_named() {
     for (f, l) in shipped() {
-        assert_eq!((l.width, l.height), (32, 18), "{f}");
         assert_ne!(l.name, "Untitled", "{f} needs a name: line");
+    }
+}
+
+/// Players come back to a flag standing in its tile (P1) and the next tile (P2).
+#[test]
+fn every_flag_has_room_and_ground() {
+    for (f, l) in shipped() {
+        for &(c, r) in &l.checkpoints {
+            let (c, r) = (c as i32, r as i32);
+            assert_eq!(l.tile(c + 1, r), Tile::Empty, "{f}: flag ({c},{r}) needs an empty tile to its right");
+            assert_eq!(l.tile(c, r + 1), Tile::Wall, "{f}: flag ({c},{r}) floats");
+            assert_eq!(l.tile(c + 1, r + 1), Tile::Wall, "{f}: ground missing right of flag ({c},{r})");
+        }
     }
 }
 

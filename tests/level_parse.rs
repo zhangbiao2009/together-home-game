@@ -85,7 +85,7 @@ fn unknown_char_reports_line_and_column() {
     assert_eq!((e.line, e.col), (2, 3));
     assert!(e.to_string().contains("'X'"), "{e}");
     assert!(e.to_string().starts_with("line 2, column 3: "), "{e}");
-    assert!(e.to_string().contains("(use # K D ^ m f P G 1 2 . or space)"), "{e}");
+    assert!(e.to_string().contains("(use # K D ^ m f P G C 1 2 . or space)"), "{e}");
 }
 
 #[test]
@@ -137,11 +137,11 @@ fn duplicate_error_points_at_second_occurrence() {
     assert_eq!((e.line, e.col), (2, 3));
 }
 
-/// A valid one-screen level: border walls, both starts, key and door on the floor.
-fn screen_rows() -> Vec<String> {
-    let mut rows = vec!["#".repeat(32)];
+/// A valid level `width` columns wide: border walls, both starts, key and door on the floor.
+fn rows_of_width(width: usize) -> Vec<String> {
+    let mut rows = vec!["#".repeat(width)];
     for r in 1..17 {
-        let mut row: Vec<char> = "#..............................#".chars().collect();
+        let mut row: Vec<char> = format!("#{}#", ".".repeat(width - 2)).chars().collect();
         if r == 16 {
             row[2] = '1';
             row[4] = '2';
@@ -151,37 +151,65 @@ fn screen_rows() -> Vec<String> {
         }
         rows.push(row.into_iter().collect());
     }
-    rows.push("#".repeat(32));
+    rows.push("#".repeat(width));
     rows
 }
 
-#[test]
-fn one_screen_level_accepts_32_by_18() {
-    let text = format!("name: Fine\n{}\n", screen_rows().join("\n"));
-    let l = parse_one_screen(&text).unwrap();
-    assert_eq!((l.width, l.height), (SCREEN_COLS, SCREEN_ROWS));
+fn screen_rows() -> Vec<String> {
+    rows_of_width(SCREEN_COLS)
 }
 
 #[test]
-fn one_screen_level_rejects_blank_line_after_name() {
+fn playable_level_accepts_32_to_128_wide() {
+    for width in [SCREEN_COLS, 96, MAX_COLS] {
+        let text = format!("name: Fine\n{}\n", rows_of_width(width).join("\n"));
+        let l = parse_playable(&text).unwrap();
+        assert_eq!((l.width, l.height), (width, SCREEN_ROWS));
+    }
+}
+
+#[test]
+fn playable_level_rejects_129_wide() {
+    let e = parse_playable(&rows_of_width(129).join("\n")).unwrap_err();
+    assert_eq!(e.to_string(), "level is 129 x 18: width must be 32 to 128, height 18");
+}
+
+#[test]
+fn playable_level_rejects_blank_line_after_name() {
     let text = format!("name: Gap\n\n{}\n", screen_rows().join("\n"));
-    let e = parse_one_screen(&text).unwrap_err();
-    assert_eq!(e.to_string(), "level is 32 x 19, must be 32 x 18 (extra blank line? spaces at line ends?)");
+    let e = parse_playable(&text).unwrap_err();
+    assert_eq!(e.to_string(), "line 2, column 1: this line is 0 wide but the others are 32 (spaces at line end? blank line?)");
 }
 
 #[test]
-fn one_screen_level_rejects_spaces_at_line_end() {
+fn playable_level_rejects_spaces_at_line_end() {
     let mut rows = screen_rows();
     rows[3].push_str("   ");
-    let e = parse_one_screen(&rows.join("\n")).unwrap_err();
-    assert_eq!(e.to_string(), "level is 35 x 18, must be 32 x 18 (extra blank line? spaces at line ends?)");
+    let e = parse_playable(&rows.join("\n")).unwrap_err();
+    assert_eq!(e.to_string(), "line 4, column 33: this line is 35 wide but the others are 32 (spaces at line end? blank line?)");
 }
 
 #[test]
-fn one_screen_level_rejects_too_narrow() {
+fn playable_level_rejects_too_narrow() {
     let rows: Vec<String> = screen_rows().into_iter().map(|r| r[..31].to_string()).collect();
-    let e = parse_one_screen(&rows.join("\n")).unwrap_err();
-    assert_eq!(e.to_string(), "level is 31 x 18, must be 32 x 18 (extra blank line? spaces at line ends?)");
+    let e = parse_playable(&rows.join("\n")).unwrap_err();
+    assert_eq!(e.to_string(), "level is 31 x 18: width must be 32 to 128, height 18");
+}
+
+#[test]
+fn playable_level_rejects_wrong_height() {
+    let mut rows = screen_rows();
+    rows.insert(1, rows[1].clone());
+    let e = parse_playable(&rows.join("\n")).unwrap_err();
+    assert_eq!(e.to_string(), "level is 32 x 19: width must be 32 to 128, height 18");
+}
+
+#[test]
+fn parses_checkpoints() {
+    let l = parse_level("#C....#\n#1.C2DD\n#K..CDD\n#######").unwrap();
+    assert_eq!(l.checkpoints, vec![(1, 0), (3, 1), (4, 2)]);
+    assert_eq!(l.tile(3, 1), Tile::Empty);
+    assert!(parse_level(MAP).unwrap().checkpoints.is_empty());
 }
 
 #[test]

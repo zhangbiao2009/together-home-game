@@ -8,6 +8,7 @@
 //! #1.2..^^..m.DD.#         ^ spike  m mushroom  f fruit
 //! ################         1 / 2 player starts   . or space = empty
 //!                          P plate  G gate (open while any plate is pressed)
+//!                          C flag (checkpoint)
 //! ```
 
 use std::fmt;
@@ -46,6 +47,8 @@ pub struct Level {
     pub mushrooms: Vec<(usize, usize)>,
     pub fruits: Vec<(usize, usize)>,
     pub plates: Vec<(usize, usize)>,
+    /// Flags (checkpoints), in reading order.
+    pub checkpoints: Vec<(usize, usize)>,
 }
 
 impl Level {
@@ -86,7 +89,9 @@ fn error(line: usize, col: usize, message: impl Into<String>) -> LevelError {
     LevelError { line, col, message: message.into() }
 }
 
-pub fn parse_level(text: &str) -> Result<Level, LevelError> {
+/// The level's name, hint, and map lines (with 1-based line numbers):
+/// the optional `name:` and `hint:` lines and trailing blank lines removed.
+fn split_header(text: &str) -> (String, String, Vec<(usize, &str)>) {
     let mut lines: Vec<(usize, &str)> = text
         .split('\n')
         .map(|l| l.strip_suffix('\r').unwrap_or(l))
@@ -111,6 +116,11 @@ pub fn parse_level(text: &str) -> Result<Level, LevelError> {
     while lines.last().is_some_and(|(_, l)| l.trim().is_empty()) {
         lines.pop();
     }
+    (name, hint, lines)
+}
+
+pub fn parse_level(text: &str) -> Result<Level, LevelError> {
+    let (name, hint, lines) = split_header(text);
 
     let height = lines.len();
     let width = lines.iter().map(|(_, l)| l.chars().count()).max().unwrap_or(0);
@@ -122,6 +132,7 @@ pub fn parse_level(text: &str) -> Result<Level, LevelError> {
     let mut mushrooms = Vec::new();
     let mut fruits = Vec::new();
     let mut plates = Vec::new();
+    let mut checkpoints = Vec::new();
     let mut has_gate = false;
 
     for (row, (line_no, line)) in lines.iter().enumerate() {
@@ -151,13 +162,14 @@ pub fn parse_level(text: &str) -> Result<Level, LevelError> {
                 'm' => mushrooms.push(at),
                 'f' => fruits.push(at),
                 'P' => plates.push(at),
+                'C' => checkpoints.push(at),
                 'G' => {
                     tiles[row * width + col] = Tile::Gate;
                     has_gate = true;
                 }
                 other => {
                     return Err(here(format!(
-                        "unknown character '{other}' (use # K D ^ m f P G 1 2 . or space)"
+                        "unknown character '{other}' (use # K D ^ m f P G C 1 2 . or space)"
                     )))
                 }
             }
@@ -190,23 +202,42 @@ pub fn parse_level(text: &str) -> Result<Level, LevelError> {
         mushrooms,
         fruits,
         plates,
+        checkpoints,
     })
 }
 
-/// Every shipped level is exactly one screen.
+/// One screen of tiles. A playable level is one screen high and one to
+/// four screens wide; the camera scrolls left and right.
 pub const SCREEN_COLS: usize = 32;
 pub const SCREEN_ROWS: usize = 18;
+pub const MAX_COLS: usize = 4 * SCREEN_COLS;
 
-/// `parse_level`, plus the rule that a playable level fills exactly one
-/// screen. A wrong size would otherwise draw part of the map off-screen.
-pub fn parse_one_screen(text: &str) -> Result<Level, LevelError> {
+/// `parse_level`, plus the rules for a level the game can play: every line
+/// the same width (a stray space or blank line is reported where it is),
+/// exactly `SCREEN_ROWS` high and `SCREEN_COLS..=MAX_COLS` wide.
+pub fn parse_playable(text: &str) -> Result<Level, LevelError> {
     let level = parse_level(text)?;
-    if (level.width, level.height) != (SCREEN_COLS, SCREEN_ROWS) {
+    let (_, _, lines) = split_header(text);
+    let widths: Vec<usize> = lines.iter().map(|(_, l)| l.chars().count()).collect();
+    let usual = widths
+        .iter()
+        .max_by_key(|&&w| (widths.iter().filter(|&&v| v == w).count(), w))
+        .copied()
+        .unwrap_or(0);
+    if let Some((&(line_no, _), &w)) = lines.iter().zip(&widths).find(|(_, &w)| w != usual) {
+        return Err(error(
+            line_no,
+            w.min(usual) + 1,
+            format!("this line is {w} wide but the others are {usual} (spaces at line end? blank line?)"),
+        ));
+    }
+    let wide_ok = (SCREEN_COLS..=MAX_COLS).contains(&level.width);
+    if !wide_ok || level.height != SCREEN_ROWS {
         return Err(error(
             0,
             0,
             format!(
-                "level is {} x {}, must be {SCREEN_COLS} x {SCREEN_ROWS} (extra blank line? spaces at line ends?)",
+                "level is {} x {}: width must be {SCREEN_COLS} to {MAX_COLS}, height {SCREEN_ROWS}",
                 level.width, level.height
             ),
         ));

@@ -6,7 +6,7 @@ mod render;
 use audio::Audio;
 use macroquad::prelude::*;
 use render::{Align, Renderer, Screen, DIM, GOLD, PLAYER_COLORS, TEXT, VIEW_H, VIEW_W};
-use together_home::sim::level::{parse_one_screen, Level};
+use together_home::sim::level::{parse_playable, Level};
 use together_home::sim::physics::DT;
 use together_home::sim::player::PlayerInput;
 use together_home::sim::world::World;
@@ -55,7 +55,7 @@ async fn load_levels() -> Result<Vec<Level>, String> {
     for file in files {
         let path = format!("levels/{file}");
         let text = load_string(&path).await.map_err(|e| format!("{path}: {e}"))?;
-        levels.push(parse_one_screen(&text).map_err(|e| format!("{path}: {e}"))?);
+        levels.push(parse_playable(&text).map_err(|e| format!("{path}: {e}"))?);
     }
     Ok(levels)
 }
