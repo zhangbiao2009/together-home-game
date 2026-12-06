@@ -113,3 +113,50 @@ fn duplicate_error_points_at_second_occurrence() {
     let e = parse_level("#1KD#\n#21.#").unwrap_err();
     assert_eq!((e.line, e.col), (2, 3));
 }
+
+/// A valid one-screen level: border walls, both starts, key and door on the floor.
+fn screen_rows() -> Vec<String> {
+    let mut rows = vec!["#".repeat(32)];
+    for r in 1..17 {
+        let mut row: Vec<char> = "#..............................#".chars().collect();
+        if r == 16 {
+            row[2] = '1';
+            row[4] = '2';
+            row[6] = 'K';
+            row[10] = 'D';
+            row[11] = 'D';
+        }
+        rows.push(row.into_iter().collect());
+    }
+    rows.push("#".repeat(32));
+    rows
+}
+
+#[test]
+fn one_screen_level_accepts_32_by_18() {
+    let text = format!("name: Fine\n{}\n", screen_rows().join("\n"));
+    let l = parse_one_screen(&text).unwrap();
+    assert_eq!((l.width, l.height), (SCREEN_COLS, SCREEN_ROWS));
+}
+
+#[test]
+fn one_screen_level_rejects_blank_line_after_name() {
+    let text = format!("name: Gap\n\n{}\n", screen_rows().join("\n"));
+    let e = parse_one_screen(&text).unwrap_err();
+    assert_eq!(e.to_string(), "level is 32 x 19, must be 32 x 18 (extra blank line? spaces at line ends?)");
+}
+
+#[test]
+fn one_screen_level_rejects_spaces_at_line_end() {
+    let mut rows = screen_rows();
+    rows[3].push_str("   ");
+    let e = parse_one_screen(&rows.join("\n")).unwrap_err();
+    assert_eq!(e.to_string(), "level is 35 x 18, must be 32 x 18 (extra blank line? spaces at line ends?)");
+}
+
+#[test]
+fn one_screen_level_rejects_too_narrow() {
+    let rows: Vec<String> = screen_rows().into_iter().map(|r| r[..31].to_string()).collect();
+    let e = parse_one_screen(&rows.join("\n")).unwrap_err();
+    assert_eq!(e.to_string(), "level is 31 x 18, must be 32 x 18 (extra blank line? spaces at line ends?)");
+}

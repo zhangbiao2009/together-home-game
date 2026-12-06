@@ -157,3 +157,24 @@ pub fn parse_level(text: &str) -> Result<Level, LevelError> {
         fruits,
     })
 }
+
+/// Every shipped level is exactly one screen.
+pub const SCREEN_COLS: usize = 32;
+pub const SCREEN_ROWS: usize = 18;
+
+/// `parse_level`, plus the rule that a playable level fills exactly one
+/// screen. A wrong size would otherwise draw part of the map off-screen.
+pub fn parse_one_screen(text: &str) -> Result<Level, LevelError> {
+    let level = parse_level(text)?;
+    if (level.width, level.height) != (SCREEN_COLS, SCREEN_ROWS) {
+        return Err(error(
+            0,
+            0,
+            format!(
+                "level is {} x {}, must be {SCREEN_COLS} x {SCREEN_ROWS} (extra blank line? spaces at line ends?)",
+                level.width, level.height
+            ),
+        ));
+    }
+    Ok(level)
+}
