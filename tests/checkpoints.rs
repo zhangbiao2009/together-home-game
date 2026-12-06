@@ -164,3 +164,22 @@ fn one_screen_levels_respawn_only_the_dead_player() {
     assert!(at_tile(&w, 0, (3, 16)), "P1 at {:?}", w.players[0].body);
     assert_eq!(w.players[1].body, p2);
 }
+
+/// On the way back (carrying the key home), walking past an older flag
+/// together makes it the respawn point again.
+#[test]
+fn touching_an_old_flag_together_makes_it_the_respawn_point_again() {
+    let mut w = room(96, &[20, 40]);
+    // Leapfrog: the screen edge keeps them within 500 px of each other.
+    walk(&mut w, 1, tile_x(30));
+    walk(&mut w, 0, tile_x(28));
+    walk(&mut w, 1, tile_x(46));
+    walk(&mut w, 0, tile_x(44));
+    assert_eq!(w.respawn_flag, Some(1));
+    let back = walk(&mut w, 0, tile_x(16)) + walk(&mut w, 1, tile_x(14));
+    assert_eq!(back, 1, "one CheckpointLit on the way back");
+    assert_eq!(w.respawn_flag, Some(0));
+    w.kill(1);
+    run(&mut w, RESPAWN_FRAMES, [IDLE, IDLE]);
+    assert!(at_tile(&w, 0, (20, 16)) && at_tile(&w, 1, (21, 16)), "{:?}", w.players);
+}

@@ -74,7 +74,11 @@ For respawning in wide levels:
   the flag's tile. Each flag remembers which players touched it; when both
   have, it lights (event `CheckpointLit`, sound) and becomes the respawn
   point. P1 respawns standing in the flag's tile, P2 in the tile to its
-  right.
+  right. When a flag becomes the respawn point, the other flags forget who
+  touched them, so walking past an older flag together on the way back
+  (carrying the key home) makes it the respawn point again. (Refined while
+  building: with "most recently lit" only, a death near the door on the
+  way back would send both players to the far end of the level.)
 - Team respawn: only in levels wider than 32 columns. When a dead player's
   timer runs out, both players are placed at the respawn point with no
   speed, and both are alive. A key held by the partner who did not die

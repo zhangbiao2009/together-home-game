@@ -17,12 +17,14 @@ pub struct Key {
     pub used: bool,
 }
 
-/// A checkpoint. It lights once both players have touched it, and then it is
-/// where both come back after a death in a level wider than one screen.
+/// A checkpoint. Once both players have touched it, it lights and becomes the
+/// respawn point: where both come back after a death in a level wider than
+/// one screen. Touching an older flag together again makes it the respawn
+/// point again (on the way back home with the key).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Flag {
     pub tile: (usize, usize),
-    /// Which players have touched it so far.
+    /// Which players have touched it since another flag became the respawn point.
     pub touched: [bool; 2],
     pub lit: bool,
 }
@@ -75,7 +77,7 @@ pub struct World {
     pub gate_cells: Vec<(usize, usize)>,
     /// Flags, in `level.checkpoints` order.
     pub flags: Vec<Flag>,
-    /// The flag lit most recently: the respawn point in a wide level.
+    /// The flag both players touched most recently: the respawn point in a wide level.
     pub respawn_flag: Option<usize>,
     /// Left edge of the visible screen, in level pixels. Follows the players;
     /// always 0 in a one-screen level.
@@ -257,8 +259,14 @@ impl World {
         }
     }
 
-    /// Notes who touches each flag; a flag lights once both players have.
+    /// Notes who touches each flag. Once both players have touched a flag
+    /// that is not the respawn point, it lights and becomes the respawn point,
+    /// and the other flags forget who touched them.
     fn touch_flags(&mut self) {
+        // Compared with the respawn point as it was before this step, so the
+        // old one (still touched by both) cannot take over again right away.
+        let before = self.respawn_flag;
+        let mut newest = None;
         for (f, flag) in self.flags.iter_mut().enumerate() {
             let (c, r) = flag.tile;
             let area = Aabb::new(c as f32 * TILE, r as f32 * TILE, TILE, TILE);
@@ -267,10 +275,18 @@ impl World {
                     flag.touched[i] = true;
                 }
             }
-            if !flag.lit && flag.touched == [true, true] {
+            if flag.touched == [true, true] && before != Some(f) && newest.is_none() {
                 flag.lit = true;
                 self.respawn_flag = Some(f);
+                newest = Some(f);
                 self.events.push(Event::CheckpointLit { x: area.center_x(), y: area.center_y() });
+            }
+        }
+        if let Some(f) = newest {
+            for (g, flag) in self.flags.iter_mut().enumerate() {
+                if g != f {
+                    flag.touched = [false; 2];
+                }
             }
         }
     }
