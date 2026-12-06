@@ -4,17 +4,60 @@ use super::level::Level;
 use super::physics::*;
 use super::player::{Player, PlayerInput};
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Key {
+    pub body: Aabb,
+    pub spawn: Aabb,
+    pub holder: Option<usize>,
+    /// Dropped and falling to the ground.
+    pub falling: bool,
+    pub vy: f32,
+    /// Used to open the door; gone.
+    pub used: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fruit {
+    pub body: Aabb,
+    pub taken_by: Option<usize>,
+}
+
+/// Things that happened during the last step, for effects and sounds.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    Died { player: usize, x: f32, y: f32 },
+    FruitTaken { player: usize, x: f32, y: f32 },
+    KeyTaken { player: usize },
+    DoorOpened,
+    Squashed { player: usize },
+    MushroomStomped { x: f32, y: f32 },
+}
+
 #[derive(Clone, Debug)]
 pub struct World {
     pub level: Level,
     pub players: [Player; 2],
-    /// Steps taken since the level started.
+    /// Steps taken since the level started; stops when the level is complete.
     pub frame: u32,
+    pub key: Key,
+    pub door: Aabb,
+    pub door_open: bool,
+    pub fruits: Vec<Fruit>,
+    pub deaths: [u32; 2],
+    pub fruit_count: [u32; 2],
+    pub complete: bool,
+    /// Cleared at the start of every step.
+    pub events: Vec<Event>,
 }
 
 /// Top-left of a body of size (w, h) standing bottom-centred in tile (col, row).
 pub fn spawn_in_tile((col, row): (usize, usize), w: f32, h: f32) -> (f32, f32) {
     (col as f32 * TILE + (TILE - w) / 2.0, row as f32 * TILE + (TILE - h))
+}
+
+fn item_in_tile((col, row): (usize, usize)) -> Aabb {
+    let inset = (TILE - ITEM_SIZE) / 2.0;
+    Aabb::new(col as f32 * TILE + inset, row as f32 * TILE + inset, ITEM_SIZE, ITEM_SIZE)
 }
 
 impl World {
@@ -23,15 +66,103 @@ impl World {
             Player::new(spawn_in_tile(level.spawns[0], PLAYER_W, PLAYER_H)),
             Player::new(spawn_in_tile(level.spawns[1], PLAYER_W, PLAYER_H)),
         ];
-        World { level, players, frame: 0 }
+        let key_box = item_in_tile(level.key);
+        let (dc, dr, dw, dh) = level.door;
+        let door = Aabb::new(
+            dc as f32 * TILE,
+            dr as f32 * TILE,
+            dw as f32 * TILE,
+            dh as f32 * TILE,
+        );
+        let fruits = level
+            .fruits
+            .iter()
+            .map(|&at| Fruit { body: item_in_tile(at), taken_by: None })
+            .collect();
+        World {
+            level,
+            players,
+            frame: 0,
+            key: Key {
+                body: key_box,
+                spawn: key_box,
+                holder: None,
+                falling: false,
+                vy: 0.0,
+                used: false,
+            },
+            door,
+            door_open: false,
+            fruits,
+            deaths: [0, 0],
+            fruit_count: [0, 0],
+            complete: false,
+            events: Vec::new(),
+        }
+    }
+
+    pub fn elapsed_seconds(&self) -> f32 {
+        self.frame as f32 / 60.0
     }
 
     pub fn step(&mut self, inputs: [PlayerInput; 2]) {
+        if self.complete {
+            return;
+        }
+        self.events.clear();
         self.frame += 1;
         for p in &mut self.players {
             p.squash = p.squash.saturating_sub(1);
         }
+        self.respawn_tick();
         self.move_players(inputs);
+        self.check_hazards();
+        self.update_key();
+        self.collect_fruit();
+        self.check_door();
+    }
+
+    /// Puff! The player respawns at their start after `RESPAWN_FRAMES`.
+    /// A key they were holding drops where they died.
+    pub fn kill(&mut self, i: usize) {
+        let p = &mut self.players[i];
+        if !p.alive() {
+            return;
+        }
+        self.deaths[i] += 1;
+        self.events.push(Event::Died { player: i, x: p.body.center_x(), y: p.body.center_y() });
+        p.dead_timer = RESPAWN_FRAMES;
+        p.vx = 0.0;
+        p.vy = 0.0;
+        let center = (p.body.center_x(), p.body.center_y());
+        if self.key.holder == Some(i) {
+            let k = &mut self.key;
+            k.holder = None;
+            k.falling = true;
+            k.vy = 0.0;
+            k.body.x = center.0 - k.body.w / 2.0;
+            k.body.y = center.1 - k.body.h / 2.0;
+        }
+    }
+
+    fn respawn_tick(&mut self) {
+        for p in &mut self.players {
+            if p.dead_timer == 0 {
+                continue;
+            }
+            p.dead_timer -= 1;
+            if p.dead_timer == 0 {
+                p.body.x = p.spawn.0;
+                p.body.y = p.spawn.1;
+                p.vx = 0.0;
+                p.vy = 0.0;
+                p.on_ground = false;
+                p.jumping = false;
+                p.coyote = 0;
+                p.jump_buffer = 0;
+                p.squash = 0;
+            }
+        }
     }
 
     /// Players are solid to each other: they block, stand on heads, carry and
@@ -56,6 +187,7 @@ impl World {
         };
 
         let level = &self.level;
+        let events = &mut self.events;
         for i in order {
             let (me, other) = pair_mut(&mut self.players, i);
             if !me.alive() {
@@ -90,6 +222,7 @@ impl World {
                     landed = true;
                     if vy > SQUASH_MIN_VY {
                         other.squash = SQUASH_FRAMES;
+                        events.push(Event::Squashed { player: 1 - i });
                     }
                 } else if dy < 0.0 {
                     let need = other.body.bottom() - me.body.y;
@@ -109,6 +242,95 @@ impl World {
                 }
             }
             me.on_ground = landed;
+        }
+    }
+
+    fn check_hazards(&mut self) {
+        let bottom = self.level.height as f32 * TILE;
+        for i in 0..2 {
+            let p = &self.players[i];
+            if p.alive() && (p.body.y > bottom || touches_spikes(&self.level, &p.body)) {
+                self.kill(i);
+            }
+        }
+    }
+
+    fn update_key(&mut self) {
+        if self.key.used {
+            return;
+        }
+        if self.key.holder.is_none() {
+            let k = &mut self.key;
+            if k.falling {
+                k.vy = (k.vy + GRAVITY * DT).min(MAX_FALL);
+                if move_y(&self.level, &mut k.body, k.vy * DT) {
+                    k.falling = false;
+                    k.vy = 0.0;
+                }
+            }
+            let lost = k.body.y > self.level.height as f32 * TILE
+                || touches_spikes(&self.level, &k.body);
+            if lost {
+                k.body = k.spawn;
+                k.falling = false;
+                k.vy = 0.0;
+            }
+            if let Some(i) = (0..2).find(|&i| {
+                let p = &self.players[i];
+                p.alive() && p.body.overlaps(&self.key.body)
+            }) {
+                self.key.holder = Some(i);
+                self.key.falling = false;
+                self.events.push(Event::KeyTaken { player: i });
+            }
+        }
+        if let Some(h) = self.key.holder {
+            let p = self.players[h].body;
+            let k = &mut self.key;
+            k.body.x = p.center_x() - k.body.w / 2.0;
+            k.body.y = p.y - 4.0 - k.body.h;
+        }
+    }
+
+    fn collect_fruit(&mut self) {
+        for fruit in self.fruits.iter_mut().filter(|f| f.taken_by.is_none()) {
+            if let Some(i) = (0..2).find(|&i| {
+                let p = &self.players[i];
+                p.alive() && p.body.overlaps(&fruit.body)
+            }) {
+                fruit.taken_by = Some(i);
+                self.fruit_count[i] += 1;
+                self.events.push(Event::FruitTaken {
+                    player: i,
+                    x: fruit.body.center_x(),
+                    y: fruit.body.center_y(),
+                });
+            }
+        }
+    }
+
+    fn check_door(&mut self) {
+        if !self.door_open {
+            if let Some(h) = self.key.holder {
+                if self.players[h].body.overlaps(&self.door) {
+                    self.door_open = true;
+                    self.key.used = true;
+                    self.key.holder = None;
+                    self.events.push(Event::DoorOpened);
+                }
+            }
+        }
+        let door = self.door;
+        let inside = |p: &Player| {
+            let c = p.body.center_x();
+            p.alive()
+                && c >= door.x
+                && c <= door.right()
+                && p.body.y >= door.y - 0.01
+                && p.body.bottom() <= door.bottom() + 0.01
+        };
+        if self.door_open && self.players.iter().all(inside) {
+            self.complete = true;
         }
     }
 }

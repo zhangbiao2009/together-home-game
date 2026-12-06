@@ -122,3 +122,21 @@ pub fn penetrates(a: &Aabb, b: &Aabb) -> bool {
     const E: f32 = 0.01;
     a.x < b.right() - E && b.x < a.right() - E && a.y < b.bottom() - E && b.y < a.bottom() - E
 }
+
+pub const RESPAWN_FRAMES: u32 = 60;
+/// Keys and fruit are squares of this size, centred in their tile.
+pub const ITEM_SIZE: f32 = 10.0;
+
+/// The deadly part of a spike tile: its lower half, slightly narrower than the tile.
+pub fn spike_hitbox(col: i32, row: i32) -> Aabb {
+    Aabb::new(col as f32 * TILE + 2.0, row as f32 * TILE + 8.0, 12.0, 8.0)
+}
+
+/// True if `b` touches the deadly part of any spike tile.
+pub fn touches_spikes(level: &Level, b: &Aabb) -> bool {
+    let cols = tile_index(b.x)..=tile_index(b.right() - EPS);
+    (tile_index(b.y)..=tile_index(b.bottom() - EPS)).any(|row| {
+        cols.clone()
+            .any(|col| level.tile(col, row) == Tile::Spike && spike_hitbox(col, row).overlaps(b))
+    })
+}
