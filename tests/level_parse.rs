@@ -204,6 +204,45 @@ fn playable_level_rejects_wrong_height() {
     assert_eq!(e.to_string(), "level is 32 x 19: width must be 32 to 128, height 18");
 }
 
+fn put(rows: &mut [String], row: usize, col: usize, ch: char) {
+    rows[row].replace_range(col..col + 1, &ch.to_string());
+}
+
+/// Players come back to a flag standing in its tile (P1) and the tile to its
+/// right (P2), so a flag needs that tile empty and ground under both.
+#[test]
+fn playable_level_accepts_a_flag_with_room_and_ground() {
+    let mut rows = rows_of_width(64);
+    put(&mut rows, 16, 30, 'C');
+    put(&mut rows, 14, 40, 'C');
+    put(&mut rows, 15, 40, '#');
+    put(&mut rows, 15, 41, '#');
+    let l = parse_playable(&rows.join("\n")).unwrap();
+    assert_eq!(l.checkpoints, vec![(40, 14), (30, 16)]);
+}
+
+#[test]
+fn playable_level_rejects_a_flag_against_a_wall() {
+    let mut rows = rows_of_width(64);
+    put(&mut rows, 16, 62, 'C');
+    let e = parse_playable(&format!("name: Corner\n{}", rows.join("\n"))).unwrap_err();
+    assert_eq!(e.to_string(), "line 18, column 63: a flag needs an empty tile to its right (player 2 comes back there)");
+}
+
+#[test]
+fn playable_level_rejects_a_flag_without_ground() {
+    let mut rows = rows_of_width(64);
+    put(&mut rows, 10, 30, 'C');
+    let e = parse_playable(&rows.join("\n")).unwrap_err();
+    assert_eq!(e.to_string(), "line 11, column 31: a flag needs ground (#) under it and under the tile to its right");
+
+    let mut rows = rows_of_width(64);
+    put(&mut rows, 15, 30, '#');
+    put(&mut rows, 14, 30, 'C');
+    let e = parse_playable(&rows.join("\n")).unwrap_err();
+    assert_eq!(e.to_string(), "line 15, column 31: a flag needs ground (#) under it and under the tile to its right");
+}
+
 #[test]
 fn parses_checkpoints() {
     let l = parse_level("#C....#\n#1.C2DD\n#K..CDD\n#######").unwrap();

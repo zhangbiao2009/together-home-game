@@ -235,7 +235,7 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
       <div class="stats">
         <div class="stat"><b>16</b><span>个关卡，最长的 4 屏宽</span></div>
         <div class="stat"><b>~2150</b><span>行游戏代码（Rust）</span></div>
-        <div class="stat"><b>159</b><span>个自动测试，0.1 秒跑完</span></div>
+        <div class="stat"><b>162</b><span>个自动测试，0.1 秒跑完</span></div>
         <div class="stat"><b>0</b><span>张图片素材：全是代码画的方块</span></div>
         <div class="stat"><b>0</b><span>个声音文件：全是代码算出来的</span></div>
         <div class="stat"><b>60</b><span>步/秒，固定节拍</span></div>
@@ -391,7 +391,7 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
   <text x="540" y="258" text-anchor="middle" font-size="13" class="dim">事件变成声音</text>
   <rect class="bx2" x="680" y="206" width="150" height="70"/>
   <text x="755" y="234" text-anchor="middle" font-size="15" font-weight="700" class="mono">tests/</text>
-  <text x="755" y="258" text-anchor="middle" font-size="13" class="dim">159 个测试</text>
+  <text x="755" y="258" text-anchor="middle" font-size="13" class="dim">162 个测试</text>
   <path class="ar" d="M480 132V170H275V202"/>
   <path class="ar" d="M540 132V202"/>
   <path class="arg" d="M755 206V136"/>
@@ -404,7 +404,7 @@ footer{border-top:4px solid var(--ink);background:var(--deep);padding:28px 24px 
 <p>外面那一半（<code>main.rs</code>、<code>render.rs</code>、<code>audio.rs</code>）用 <a href="https://macroquad.rs/">macroquad</a> 这个 Rust 小游戏库开窗口、读键盘、画方块、放声音。</p>
 <div class="box why"><span class="tag">为什么这样分</span>
   <ol>
-    <li><strong>好测试。</strong>测试代码直接调用 <code>World::step</code>，不用开窗口，一眨眼就能“玩”几万步。159 个测试 0.1 秒跑完。</li>
+    <li><strong>好测试。</strong>测试代码直接调用 <code>World::step</code>，不用开窗口，一眨眼就能“玩”几万步。162 个测试 0.1 秒跑完。</li>
     <li><strong>结果固定。</strong>sim 里没有随机数，也不受电脑快慢影响。同样的按键顺序，每次得到完全一样的结果。所以测试里写好的“按键剧本”每次都能原样重演。</li>
     <li><strong>网页版和桌面版用的是同一份规则代码。</strong></li>
   </ol>
@@ -522,6 +522,7 @@ for (row, (line_no, line)) in lines.iter().enumerate() {
   <li>必须有 <code>1</code>、<code>2</code>、<code>K</code>，而且各只能有一个；至少要有一个 <code>D</code>。</li>
   <li>有闸门 <code>G</code> 就必须有压力板 <code>P</code>，否则闸门永远打不开。</li>
   <li>高必须正好 18 行，宽 32～128 列，<strong>每一行一样长</strong>。这条是后来补上的。以前如果 <code>name:</code> 后面多了个空行、行尾多了空格，或者某一行短了一截，关卡照样能读进来，只是有一部分地图跑到屏幕外面，还没有任何提示。现在会直接报错。第五版允许关卡变宽以后，“每一行一样长”更要紧了：哪一行行尾多了个空格，就报哪一行的行号。</li>
+  <li>旗子 <code>C</code> 右边一格要空着，旗子和右边那一格的下面都要是墙：死了以后，狐狸回到旗子那一格，兔子回到右边那一格。这条是最后一轮审查补上的。原来它只写在测试里，只检查随游戏发布的 16 关；自己做关卡时把旗子贴着墙插，兔子复活时就会卡在墙里，游戏却什么也不说。</li>
 </ul>
 
 <h3 id="jump"><span class="no">2.4</span>跳跃：速度、重力，和一个可以玩的实验室</h3>
@@ -1140,7 +1141,7 @@ fn keep_on_screen(b: &mut Aabb, x0: f32, edge: Option<(f32, f32)>) {
   <p>游戏通常靠人一遍一遍地玩来找问题。这个项目把大部分“玩”交给了电脑：规则那一半是纯计算，电脑一秒钟能替人玩上几万步。</p>
 </section>
 
-<h3 id="tests"><span class="no">3.1</span>159 个测试，0.1 秒跑完</h3>
+<h3 id="tests"><span class="no">3.1</span>162 个测试，0.1 秒跑完</h3>
 <p class="lead">每改一处规则，都手动把 16 关重玩一遍是做不到的。运行 <code>cargo test</code>，电脑会在一眨眼间把检查全做一遍。</p>
 <p>测试就是一小段程序：搭一个小世界，按几下键，检查结果对不对。比如这个，检查一个人的跳跃高度在 2 格和 3 格之间：</p>
 <script type="text/plain" class="code" data-title="tests/movement.rs">
@@ -1152,7 +1153,7 @@ fn jump_height_is_between_two_and_three_tiles() {
 </script>
 <p>如果哪天有人改了重力或者起跳速度，让人能一下跳上 3 格，这个测试就会失败，并告诉你实际跳了多高。</p>
 <div id="testBars" class="bars"></div>
-<p class="note">159 个测试分布在 12 个文件里。<span style="color:var(--p1)">■</span> 是“整关”测试，用的是真实的关卡文件。</p>
+<p class="note">162 个测试分布在 12 个文件里。<span style="color:var(--p1)">■</span> 是“整关”测试，用的是真实的关卡文件。</p>
 
 <h3 id="bots"><span class="no">3.2</span>机器人玩家：证明每一关都能通关</h3>
 <p class="lead">每一关都有一个“机器人”，照着写好的剧本把这一关打一遍。打不通，测试就失败。</p>
@@ -1239,7 +1240,7 @@ fn solo_never_gets_key(file: &str, park: (f32, f32), spots: &[(f32, f32)], dir: 
 <p>把 <code>physics.rs</code> 里的 <code>JUMP_VELOCITY</code> 从 240 改大，再跑 <code>cargo test</code>。下面是真实的运行结果：</p>
 <div class="tw"><table>
   <tr><th>起跳速度</th><th>失败的测试</th><th>说明了什么</th></tr>
-  <tr><td class="c">240</td><td>无，159 个全部通过</td><td>现在的设计</td></tr>
+  <tr><td class="c">240</td><td>无，162 个全部通过</td><td>现在的设计</td></tr>
   <tr><td class="c">260</td><td>
     <code>two_players_cannot_climb_a_six_tile_wall</code><br>
     <code>level_12_can_be_finished</code></td>
@@ -1305,6 +1306,7 @@ fn solo_never_gets_key(file: &str, park: (f32, f32), spots: &[(f32, f32)], dir: 
   <li><time>次日 16:08</time>回家路上一起走过旧旗子，它重新成为复活点</li>
   <li><time>次日 16:21</time>第 15 关 Mushroom Valley</li>
   <li><time>次日 16:30</time>第 16 关 The Long Way Home</li>
+  <li><time>次日 16:57</time>最后一轮审查：旗子贴着墙插，兔子复活时会卡进墙里。改成读关卡时就报错</li>
 </ul>
 <p>可以看出节奏：每次提交只做一件事，每件事都带着测试。关卡花的时间最长（第 4～9 关用了半个多小时），因为每一关都要配“能通关”和“一个人过不去”两种测试，有好几次是测试先发现了关卡的问题。比如有一处台子突出来会撞头，有一处起跳点只有一格宽，都是改了关卡才通过的。第五版也一样：平地上 3 格宽的尖刺根本跳不过去（尖刺的危险区 44 像素，加上身体 12 像素，要飞 56 像素，可离地 8 像素以上只能飞 51 像素），只好改成 2 格；还有一面旗子插在台子正下方，人从台子上跳下来，直接越过了旗子，旗子不亮，就挪到了两个人一定会走过的地方。</p>
 
@@ -1919,6 +1921,13 @@ function parseLevel(text) {
   const odd = widths.findIndex(v => v !== usual);
   if (odd >= 0) errs.push(`第 ${odd + first} 行有 ${widths[odd]} 个字符，别的行都是 ${usual} 个（行尾有空格？多了空行？）`);
   else if (w < 32 || w > 128 || h !== 18) errs.push(`关卡是 ${w} × ${h}：宽要在 32～128 之间（1～4 屏），高必须正好 18`);
+  // After a death, P1 comes back in the flag's tile and P2 in the tile to its right.
+  const t = (c, r) => (r >= h ? '.' : c < 0 || r < 0 || c >= w ? '#' : grid[r][c]);
+  L.flags.forEach(([c, r]) => {
+    const at = `第 ${r + first} 行第 ${c + 1} 列`;
+    if ('#^G'.includes(t(c + 1, r))) errs.push(`${at}：旗子 C 右边一格要空着（玩家 2 会回到那里）`);
+    else if (t(c, r + 1) !== '#' || t(c + 1, r + 1) !== '#') errs.push(`${at}：旗子 C 和它右边那一格的下面都要是墙（#）`);
+  });
   if (L.door.length) {
     const cs = L.door.map(d => d[0]), rs = L.door.map(d => d[1]);
     const c0 = Math.min(...cs), r0 = Math.min(...rs);
@@ -2538,7 +2547,7 @@ bars($('#lineBars'), [
   ['sim/player.rs', 97, 0, '按键变速度'], ['audio.rs', 60, 1, '放声音'], ['sim/mushroom.rs', 56, 0, '蘑菇'], ['util.rs', 22, 0, '小工具'],
 ]);
 bars($('#testBars'), [
-  ['level_solutions', 39, 1, '每关能通关 + 一个人过不去 + 弹射时机'], ['level_parse', 24, 0, '读关卡（提示行、宽关卡、旗子）、各种报错'],
+  ['level_solutions', 39, 1, '每关能通关 + 一个人过不去 + 弹射时机'], ['level_parse', 27, 0, '读关卡（提示行、宽关卡、旗子和它的位置）、各种报错'],
   ['items', 16, 0, '钥匙、门、果子、尖刺、重生'], ['movement', 14, 0, '跑、跳、撞墙、手感'],
   ['stacking', 15, 0, '叠罗汉、驮着走、弹射（点一下也行）、5 格和 6 格'], ['plates', 10, 0, '压力板、闸门、活板门'],
   ['checkpoints', 9, 0, '旗子点亮、两人一起回旗子、不能靠死往前跳'], ['camera', 8, 0, '镜头跟人走、屏幕边挡人'],

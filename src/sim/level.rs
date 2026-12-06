@@ -214,7 +214,8 @@ pub const MAX_COLS: usize = 4 * SCREEN_COLS;
 
 /// `parse_level`, plus the rules for a level the game can play: every line
 /// the same width (a stray space or blank line is reported where it is),
-/// exactly `SCREEN_ROWS` high and `SCREEN_COLS..=MAX_COLS` wide.
+/// exactly `SCREEN_ROWS` high and `SCREEN_COLS..=MAX_COLS` wide, and room to
+/// come back at every flag.
 pub fn parse_playable(text: &str) -> Result<Level, LevelError> {
     let level = parse_level(text)?;
     let (_, _, lines) = split_header(text);
@@ -241,6 +242,18 @@ pub fn parse_playable(text: &str) -> Result<Level, LevelError> {
                 level.width, level.height
             ),
         ));
+    }
+    // After a death, P1 comes back standing in the flag's tile and P2 in the
+    // tile to its right: that tile must be free and both must have ground.
+    for &(c, r) in &level.checkpoints {
+        let (ci, ri) = (c as i32, r as i32);
+        let at = |message: &str| error(lines[r].0, c + 1, message);
+        if level.tile(ci + 1, ri) != Tile::Empty {
+            return Err(at("a flag needs an empty tile to its right (player 2 comes back there)"));
+        }
+        if level.tile(ci, ri + 1) != Tile::Wall || level.tile(ci + 1, ri + 1) != Tile::Wall {
+            return Err(at("a flag needs ground (#) under it and under the tile to its right"));
+        }
     }
     Ok(level)
 }
