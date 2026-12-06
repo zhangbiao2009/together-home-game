@@ -15,6 +15,9 @@ pub const JUMP_CUT: f32 = 0.5;
 pub const MAX_FALL: f32 = 360.0;
 pub const COYOTE_FRAMES: u32 = 6;
 pub const JUMP_BUFFER_FRAMES: u32 = 6;
+/// While a jumping partner lifts you, a jump press is remembered this long, so
+/// the rider may press a little before the top (about 0.13-0.45 s after the carrier).
+pub const LAUNCH_BUFFER_FRAMES: u32 = 14;
 
 const EPS: f32 = 0.001;
 /// Larger moves are split so nothing can tunnel through a tile.

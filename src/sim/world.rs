@@ -197,6 +197,7 @@ impl World {
                 p.vy = 0.0;
                 p.on_ground = false;
                 p.jumping = false;
+                p.lifted = false;
                 p.coyote = 0;
                 p.jump_buffer = 0;
                 p.squash = 0;
@@ -234,6 +235,10 @@ impl World {
             }
             if me.apply_input(inputs[i]) {
                 events.push(Event::Jumped { player: i });
+                if riding == Some((1 - i, i)) {
+                    // Carrying someone: always a full jump, even from a quick tap.
+                    me.jumping = false;
+                }
             }
 
             // Horizontal: walls, then the partner's side; carry my rider along.
@@ -255,6 +260,9 @@ impl World {
             let mut landed = blocked && dy > 0.0;
             if blocked {
                 me.vy = 0.0;
+            }
+            if landed {
+                me.lifted = false;
             }
             if solid && penetrates(&me.body, &other.body) {
                 if dy > 0.0 {
@@ -279,6 +287,7 @@ impl World {
                         // Launch: the partner keeps my upward speed.
                         other.vy = other.vy.min(vy);
                         other.on_ground = false;
+                        other.lifted = true;
                     }
                 }
             }

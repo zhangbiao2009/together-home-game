@@ -881,10 +881,9 @@ fn level_10_can_be_finished() {
 #[test]
 fn level_10_key_needs_a_launch_at_the_top() {
     let got = |d: u32| level_10_launch(d).w.key.holder == Some(0);
-    let early: Vec<u32> = (0..=12).filter(|&d| got(d)).collect();
-    assert!(early.is_empty(), "jumping too early still worked at delays {early:?}");
-    let wins: Vec<u32> = (13..=30).filter(|&d| got(d)).collect();
-    assert!(wins.len() >= 8, "the timing window is too small: {wins:?}");
+    let wins: Vec<u32> = (0..=40).filter(|&d| got(d)).collect();
+    assert!(wins.iter().all(|&d| d >= 6), "jumping together with the carrier still worked: {wins:?}");
+    assert!(wins.len() >= 18, "the timing window is too small: {wins:?}");
 }
 
 #[test]
@@ -931,9 +930,9 @@ fn level_11_can_be_finished() {
 #[test]
 fn level_11_plate_needs_a_launch_at_the_top() {
     let up = |d: u32| level_11_first_launch(d).w.players[1].body.bottom() == 192.0;
-    let early: Vec<u32> = (0..=12).filter(|&d| up(d)).collect();
-    assert!(early.is_empty(), "jumping too early still worked at delays {early:?}");
-    assert!((13..=30).filter(|&d| up(d)).count() >= 8);
+    let wins: Vec<u32> = (0..=40).filter(|&d| up(d)).collect();
+    assert!(wins.iter().all(|&d| d >= 6), "jumping together with the carrier still worked: {wins:?}");
+    assert!(wins.len() >= 18, "the timing window is too small: {wins:?}");
 }
 
 #[test]

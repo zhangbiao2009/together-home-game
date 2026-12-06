@@ -237,17 +237,27 @@ const WALL_6: &str = "\
 /// The carrier jumps; the rider holds right and presses jump `k` frames
 /// later. Returns true if the rider ends up standing on the wall's top.
 fn mid_air_double_climb(map: &str, k: u32, wall_top: f32) -> bool {
+    double_climb(map, wall_top, k, u32::MAX, u32::MAX)
+}
+
+/// Like `mid_air_double_climb`, but the carrier holds jump only for its first
+/// `carrier_hold` frames and the rider only for `rider_hold` frames from `k`.
+fn double_climb(map: &str, wall_top: f32, k: u32, carrier_hold: u32, rider_hold: u32) -> bool {
     const TALL_FLOOR: f32 = 160.0;
     let mut w = world_from(map);
     place(&mut w, 1, 128.0 - 12.0, TALL_FLOOR - PLAYER_H);
     place(&mut w, 0, 128.0 - 12.0, TALL_FLOOR - 2.0 * PLAYER_H);
     run(&mut w, 5, [IDLE, IDLE]);
     for t in 0..120 {
-        let rider = if t >= k { jump_right() } else { right() };
-        w.step([rider, jump()]);
+        let rider = if t >= k && t - k < rider_hold { jump_right() } else { right() };
+        let carrier = if t < carrier_hold { jump() } else { IDLE };
+        w.step([rider, carrier]);
     }
     w.players[0].on_ground && (w.players[0].body.bottom() - wall_top).abs() < 0.05
 }
+
+/// How long each player holds jump: all the way, or a quick tap (5 frames).
+const HOLDS: [(u32, u32); 4] = [(u32::MAX, u32::MAX), (5, u32::MAX), (u32::MAX, 5), (5, 5)];
 
 #[test]
 fn two_players_can_climb_a_five_tile_wall() {
@@ -257,6 +267,46 @@ fn two_players_can_climb_a_five_tile_wall() {
 
 #[test]
 fn two_players_cannot_climb_a_six_tile_wall() {
-    let wins: Vec<u32> = (0..60).filter(|&k| mid_air_double_climb(WALL_6, k, 64.0)).collect();
-    assert!(wins.is_empty(), "rider got up 6 tiles with jump at frames {wins:?}");
+    for (ch, rh) in HOLDS {
+        let wins: Vec<u32> = (0..60).filter(|&k| double_climb(WALL_6, 64.0, k, ch, rh)).collect();
+        assert!(wins.is_empty(), "holds {ch}/{rh}: rider got up 6 tiles with jump at frames {wins:?}");
+    }
+}
+
+/// Kids tap jump. A launch must not depend on holding it down.
+#[test]
+fn launch_works_with_quick_taps() {
+    let wins = |ch, rh| -> Vec<u32> { (0..60).filter(|&k| double_climb(WALL_5, 80.0, k, ch, rh)).collect() };
+    let held = wins(u32::MAX, u32::MAX);
+    assert!(!held.is_empty());
+    for (ch, rh) in HOLDS {
+        assert_eq!(wins(ch, rh), held, "holds {ch}/{rh} launch differently from holding");
+    }
+}
+
+/// Only a launch ignores letting go early: a rider jumping off a partner who
+/// stands still can still make a short hop.
+#[test]
+fn jump_off_a_standing_partner_can_still_be_short() {
+    let peak = |hold: u32| {
+        let mut w = stacked(ROOM, 100.0);
+        run(&mut w, 5, [IDLE, IDLE]);
+        let mut top = f32::MAX;
+        for t in 0..60 {
+            w.step(p0(if t < hold { jump() } else { IDLE }));
+            top = top.min(w.players[0].body.y);
+        }
+        top
+    };
+    assert!(peak(4) > peak(60) + 8.0, "tap {} vs hold {}", peak(4), peak(60));
+}
+
+/// The rider has a third of a second to press jump, but must still wait a
+/// moment: pressing together with the carrier is not a launch.
+#[test]
+fn launch_window_is_wide_but_needs_a_wait() {
+    let wins: Vec<u32> = (0..60).filter(|&k| mid_air_double_climb(WALL_5, k, 80.0)).collect();
+    assert!(wins.len() >= 20, "window is only {} frames: {wins:?}", wins.len());
+    assert!(wins.iter().all(|&k| k >= 6), "pressing together still launched: {wins:?}");
+    assert!(wins.windows(2).all(|p| p[1] == p[0] + 1), "window has holes: {wins:?}");
 }

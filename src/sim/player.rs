@@ -23,6 +23,9 @@ pub struct Player {
     pub jump_buffer: u32,
     /// True while rising from a jump the player started (so releasing jump cuts it short).
     pub jumping: bool,
+    /// Pushed up by a jumping partner, and not yet jumped or back on the ground.
+    /// Jump presses are remembered longer and the next jump cannot be cut short.
+    pub lifted: bool,
     /// 0 = alive; otherwise frames until respawn.
     pub dead_timer: u32,
     /// Frames left of the "squashed" look after someone landed on this player's head.
@@ -43,6 +46,7 @@ impl Player {
             coyote: 0,
             jump_buffer: 0,
             jumping: false,
+            lifted: false,
             dead_timer: 0,
             squash: 0,
             spawn,
@@ -67,15 +71,17 @@ impl Player {
         }
 
         self.coyote = if self.on_ground { COYOTE_FRAMES } else { self.coyote.saturating_sub(1) };
-        self.jump_buffer =
-            if pressed { JUMP_BUFFER_FRAMES } else { self.jump_buffer.saturating_sub(1) };
+        let buffer = if self.lifted { LAUNCH_BUFFER_FRAMES } else { JUMP_BUFFER_FRAMES };
+        self.jump_buffer = if pressed { buffer } else { self.jump_buffer.saturating_sub(1) };
 
         let jumped = self.jump_buffer > 0 && self.coyote > 0;
         if jumped {
             self.vy = -JUMP_VELOCITY;
             self.jump_buffer = 0;
             self.coyote = 0;
-            self.jumping = true;
+            // A launch always goes full height, even from a quick tap.
+            self.jumping = !self.lifted;
+            self.lifted = false;
             self.on_ground = false;
         }
         if self.jumping && !input.jump && self.vy < 0.0 {
