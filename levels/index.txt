@@ -2,3 +2,6 @@
 01-first-steps.txt
 02-too-high.txt
 03-mushroom-hall.txt
+04-hold-the-gate.txt
+05-clockwork.txt
+06-trapdoor.txt

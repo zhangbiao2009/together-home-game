@@ -326,13 +326,18 @@ fn place(b: &mut Bot, i: usize, cx: f32, bottom: f32) {
     p.vy = 0.0;
 }
 
-/// Player 1 alone (player 2 parked far away) tries every jump from every
-/// spot in `spots` (centre x, feet y); none may reach the key.
+/// Plain walking (0), then jumps held for 1, 3, ... 45 frames.
+fn jump_lengths() -> impl Iterator<Item = u32> {
+    std::iter::once(0).chain((1..=45).step_by(2))
+}
+
+/// Player 1 alone (player 2 parked far away) walks and tries every jump from
+/// every spot in `spots` (centre x, feet y); none may reach the key.
 fn solo_never_gets_key(file: &str, park_x: f32, spots: &[(f32, f32)], dir: i8) {
     let mut base = Bot::load(file);
     place(&mut base, 1, park_x, 272.0);
     for &(cx, bottom) in spots {
-        for frames in (1..=45).step_by(2) {
+        for frames in jump_lengths() {
             let mut b = base.clone();
             place(&mut b, 0, cx, bottom);
             b.settle();
@@ -360,4 +365,228 @@ fn level_3_key_needs_two_players() {
     let mut spots: Vec<_> = (0..24).map(|k| (278.0 + k as f32 * 3.0, 272.0)).collect();
     spots.extend([(226.0, 240.0), (232.0, 240.0), (238.0, 240.0)]);
     solo_never_gets_key("03-mushroom-hall.txt", 40.0, &spots, 1);
+}
+
+#[test]
+fn level_4_can_be_finished() {
+    let mut b = Bot::load("04-hold-the-gate.txt");
+    b.settle();
+    assert!(!b.w.gates_open, "{}", b.where_());
+    // P2 waits by the gate while P1 holds the left plate.
+    b.walk_to(1, 220.0);
+    b.walk_to(0, 168.0);
+    assert!(b.w.gates_open, "{}", b.where_());
+    b.walk_to(1, 290.0);
+    b.hop(1, 1, 40); // over the spikes onto the key platform
+    b.assert_stands_on(1, 240.0);
+    b.walk_to(1, 360.0);
+    assert_eq!(b.w.key.holder, Some(1), "{}", b.where_());
+    // Up to the high shelf for the fruit, then down onto the right plate.
+    b.walk_to(1, 378.0);
+    b.hop(1, 1, 25);
+    b.assert_stands_on(1, 208.0);
+    b.walk_to(1, 424.0);
+    assert_eq!(b.w.fruit_count[1], 1, "{}", b.where_());
+    b.walk_to(1, 476.0);
+    b.walk_to(1, 424.0);
+    b.assert_stands_on(1, 272.0);
+    // P2 holds the gate open from the far side for P1.
+    b.walk_to(0, 290.0);
+    assert!(b.w.players[0].body.x > 256.0, "P1 still behind the gate: {}", b.where_());
+    b.hop(0, 1, 40);
+    b.walk_to(1, 488.0);
+    b.walk_to(0, 472.0);
+    b.assert_no_deaths();
+    assert!(b.w.door_open, "{}", b.where_());
+    b.step_both(IDLE, IDLE);
+    assert!(b.w.complete, "{}", b.where_());
+}
+
+/// Player 1 alone (player 2 parked far away) walks right and tries every
+/// jump from every spot; its body never gets past `line_x`.
+fn solo_never_passes(file: &str, park_x: f32, spots: &[(f32, f32)], line_x: f32) {
+    let mut base = Bot::load(file);
+    place(&mut base, 1, park_x, 272.0);
+    for &(cx, bottom) in spots {
+        for frames in jump_lengths() {
+            let mut b = base.clone();
+            place(&mut b, 0, cx, bottom);
+            b.settle();
+            for k in 0..frames + 90 {
+                b.step(0, dir_input(1, k < frames));
+                let x = b.w.players[0].body.x;
+                assert!(x <= line_x, "solo got to x={x} from x={cx} with {frames} jump frames");
+            }
+        }
+    }
+}
+
+#[test]
+fn level_4_one_player_cannot_pass_the_gate() {
+    // The whole floor in front of the gate (col 15, x 240), the plate included.
+    let spots: Vec<_> = (0..40).map(|k| (114.0 + k as f32 * 3.0, 272.0)).collect();
+    solo_never_passes("04-hold-the-gate.txt", 40.0, &spots, 240.0);
+}
+
+/// Waits for the start of the next time the gate opens.
+fn wait_for_gate_to_open(b: &mut Bot) {
+    assert!(b.wait_until(900, |b| !b.w.gates_open), "gate never closed: {}", b.where_());
+    assert!(b.wait_until(900, |b| b.w.gates_open), "gate never opened: {}", b.where_());
+}
+
+/// Level 5, right of the gate: P2 is the ladder, P1 takes the key (and the
+/// fruit above it) from the shelf, and both come back to the gate.
+fn level_5_fetch_key(b: &mut Bot) {
+    b.hop(1, 1, 40); // over the spikes
+    b.walk_to(1, 370.0); // next to the shelf
+    b.walk_to(0, 290.0);
+    b.hop(0, 1, 40);
+    b.walk_to(0, 370.0); // blocked by P2
+    b.hop(0, 1, 8);
+    b.assert_stands_on(0, 258.0);
+    b.hop(0, 1, 25);
+    b.assert_stands_on(0, 224.0);
+    b.walk_to(0, 408.0);
+    assert_eq!(b.w.key.holder, Some(0), "{}", b.where_());
+    b.hop(0, 0, 25);
+    let taken = b.w.fruits.iter().filter(|f| f.taken_by.is_some()).count();
+    assert_eq!(taken, 2, "the fruit over the spikes and the one over the key: {}", b.where_());
+    // Down over P2's head and back over the spikes.
+    b.walk_to(0, 345.0);
+    b.hop(0, -1, 40);
+    b.walk_to(1, 345.0);
+    b.hop(1, -1, 40);
+    b.assert_no_deaths();
+    assert!(b.cx(0) > 272.0 && b.cx(1) > 272.0, "{}", b.where_());
+}
+
+#[test]
+fn level_5_can_be_finished() {
+    let mut b = Bot::load("05-clockwork.txt");
+    b.settle();
+    // Both wait by the gate and run through while the mushroom is on its plate.
+    b.walk_to(1, 248.0);
+    b.walk_to(0, 232.0);
+    wait_for_gate_to_open(&mut b);
+    b.walk_to(1, 290.0);
+    b.walk_to(0, 276.0);
+    // Inside the gate cell is enough: a gate never closes on a player.
+    assert!(b.w.players[0].body.x > 256.0, "P1 still behind the gate: {}", b.where_());
+    level_5_fetch_key(&mut b);
+    // Back through on the next tick of the clock, into the door.
+    wait_for_gate_to_open(&mut b);
+    let (first, second) = if b.cx(0) < b.cx(1) { (0, 1) } else { (1, 0) };
+    b.walk_to(first, 200.0);
+    b.walk_to(second, 230.0);
+    assert!(b.w.players[second].body.right() < 256.0, "still behind the gate: {}", b.where_());
+    b.walk_to(first, 136.0);
+    b.walk_to(second, 152.0);
+    b.assert_no_deaths();
+    assert!(b.w.door_open, "{}", b.where_());
+    b.step_both(IDLE, IDLE);
+    assert!(b.w.complete, "{}", b.where_());
+}
+
+#[test]
+fn level_5_plates_still_work_after_the_mushroom_is_stomped() {
+    let mut b = Bot::load("05-clockwork.txt");
+    b.settle();
+    // P1 hops onto the pen wall and stomps the mushroom as it comes close.
+    b.walk_to(0, 140.0);
+    b.hop(0, -1, 10);
+    b.assert_stands_on(0, 256.0);
+    b.first_working(
+        (0..90).step_by(2).map(|lead| {
+            move |b: &mut Bot| {
+                let me = b.w.players[0].body;
+                let near = |b: &Bot| {
+                    b.w.mushrooms.iter().any(|m| m.alive() && m.dir > 0.0 && me.x - m.body.right() <= lead as f32)
+                };
+                if !b.wait_until(900, near) {
+                    return false;
+                }
+                // A short jump, still running left as it comes down.
+                for k in 0..40 {
+                    b.step(0, dir_input(-1, k < 8));
+                }
+                b.settle();
+                true
+            }
+        }),
+        |b| no_deaths(b) && b.w.mushrooms.iter().all(|m| !m.alive()),
+    );
+    b.wait_until(30, |_| false);
+    assert!(b.w.mushrooms.is_empty(), "{}", b.where_());
+    // P1 holds the pen plate; P2 goes through and holds the far plate.
+    b.walk_to(0, 24.0);
+    assert!(b.w.gates_open, "{}", b.where_());
+    b.walk_to(1, 290.0);
+    b.hop(1, 1, 40);
+    b.walk_to(1, 456.0);
+    assert!(b.w.gates_open, "{}", b.where_());
+    b.walk_to(0, 100.0);
+    b.hop(0, 1, 12); // out of the pen
+    b.walk_to(0, 290.0);
+    assert!(b.w.players[0].body.x > 272.0, "P1 still behind the gate: {}", b.where_());
+    // And back: P2 holds the far plate while P1 returns and takes the pen plate.
+    b.walk_to(0, 200.0);
+    b.walk_to(0, 134.0);
+    b.hop(0, -1, 12); // into the pen
+    b.walk_to(0, 24.0);
+    b.walk_to(1, 345.0);
+    b.hop(1, -1, 40);
+    b.walk_to(1, 200.0);
+    b.assert_no_deaths();
+    assert!(b.cx(1) < 256.0, "P2 still behind the gate: {}", b.where_());
+}
+
+#[test]
+fn level_5_key_needs_two_players() {
+    // The floor right of the spikes, all around the key shelf.
+    let spots: Vec<_> = (0..45).map(|k| (342.0 + k as f32 * 3.0, 272.0)).collect();
+    solo_never_gets_key("05-clockwork.txt", 184.0, &spots, 1);
+    solo_never_gets_key("05-clockwork.txt", 184.0, &spots, -1);
+}
+
+#[test]
+fn level_6_can_be_finished() {
+    let mut b = Bot::load("06-trapdoor.txt");
+    b.settle();
+    // P2 crosses the spikes and stands on the closed trapdoor.
+    b.walk_to(1, 120.0);
+    b.hop(1, 1, 40);
+    b.walk_to(1, 232.0);
+    b.assert_stands_on(1, 160.0);
+    // P1 steps on the plate: the trapdoor drops P2 next to the key.
+    b.walk_to(0, 88.0);
+    assert!(b.w.gates_open, "{}", b.where_());
+    b.settle();
+    b.assert_stands_on(1, 272.0);
+    b.walk_to(1, 264.0);
+    assert_eq!(b.w.key.holder, Some(1), "{}", b.where_());
+    // Through the open side gate, over the spikes, onto the far plate.
+    b.walk_to(1, 320.0);
+    b.hop(1, 1, 40);
+    b.walk_to(1, 392.0);
+    // P1 drops through the trapdoor too and walks out while P2 holds it all open.
+    b.walk_to(0, 120.0);
+    b.hop(0, 1, 40);
+    b.walk_to(0, 232.0);
+    b.assert_stands_on(0, 272.0);
+    b.walk_to(0, 320.0);
+    assert!(b.w.players[0].body.x > 304.0, "P1 still behind the gate: {}", b.where_());
+    b.walk_to(1, 472.0);
+    b.hop(0, 1, 40);
+    b.walk_to(0, 456.0);
+    b.assert_no_deaths();
+    assert!(b.w.door_open, "{}", b.where_());
+    b.step_both(IDLE, IDLE);
+    assert!(b.w.complete, "{}", b.where_());
+}
+
+#[test]
+fn level_6_key_needs_two_players() {
+    // The upper floor from the plate to the far side of the trapdoor.
+    let spots: Vec<_> = (0..60).map(|k| (82.0 + k as f32 * 3.0, 160.0)).collect();
+    solo_never_gets_key("06-trapdoor.txt", 40.0, &spots, 1);
 }
