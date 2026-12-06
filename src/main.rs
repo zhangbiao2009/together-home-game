@@ -173,6 +173,9 @@ fn draw_title(s: &Screen, muted: bool) {
 
 fn draw_hud(s: &Screen, w: &World, muted: bool) {
     s.text(&w.level.name, 6.0, 3.0, 10.0, TEXT, Align::Left);
+    if !w.level.hint.is_empty() {
+        s.text(&w.level.hint, VIEW_W / 2.0, 3.0, 9.0, GOLD, Align::Center);
+    }
     s.text(&format_time(w.elapsed_seconds()), VIEW_W - 6.0, 3.0, 10.0, TEXT, Align::Right);
     s.text(&format!("R restart   {}", sound_label(muted)), VIEW_W - 6.0, VIEW_H - 11.0, 8.0, DIM, Align::Right);
 }

@@ -8,3 +8,8 @@
 07-window.txt
 08-mushroom-bridge.txt
 09-home-stretch.txt
+10-jump-at-the-top.txt
+11-lift-off.txt
+12-needle.txt
+13-clockwork-hatch.txt
+14-home-tower.txt

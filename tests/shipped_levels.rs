@@ -44,3 +44,10 @@ fn both_players_start_on_solid_ground() {
         }
     }
 }
+
+#[test]
+fn every_hint_fits_between_the_name_and_the_clock() {
+    for (f, l) in shipped() {
+        assert!(l.hint.chars().count() <= 50, "{f}: hint is {} characters", l.hint.chars().count());
+    }
+}

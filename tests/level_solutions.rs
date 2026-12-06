@@ -1,6 +1,7 @@
 //! Scripted runs through the shipped levels: proof that each one can be finished.
 
 use std::fs;
+use std::ops::Range;
 use std::path::PathBuf;
 use together_home::sim::level::parse_level;
 use together_home::sim::player::PlayerInput;
@@ -40,7 +41,8 @@ impl Bot {
 
     fn settle(&mut self) {
         for _ in 0..240 {
-            if self.w.players.iter().all(|p| p.on_ground || !p.alive()) {
+            // A finished level stops moving, even with someone mid-air in the door.
+            if self.w.complete || self.w.players.iter().all(|p| p.on_ground || !p.alive()) {
                 return;
             }
             self.w.step([IDLE, IDLE]);
@@ -108,6 +110,30 @@ impl Bot {
             }
         }
         panic!("no attempt worked: {}", self.where_());
+    }
+
+    /// Rider `r` walks up to `c` (standing still) and hops onto its head, moving `dir`.
+    fn climb_on(&mut self, r: usize, c: usize, dir: i8) {
+        self.walk_to(r, self.cx(c)); // blocked by the carrier
+        self.hop(r, dir, 10);
+        assert!(self.stacked(r, c), "not on the head: {}", self.where_());
+    }
+
+    fn stacked(&self, r: usize, c: usize) -> bool {
+        let (a, b) = (self.w.players[r].body, self.w.players[c].body);
+        (a.bottom() - b.y).abs() < 0.05 && a.overlaps_x(&b)
+    }
+
+    /// Carrier `c` jumps; rider `r` on its head steers `dir` during the frames
+    /// in `steer` and presses jump `delay` frames after the carrier. Then both land.
+    fn launch(&mut self, c: usize, r: usize, dir: i8, delay: u32, steer: Range<u32>) {
+        for k in 0..90 {
+            let mut inputs = [IDLE, IDLE];
+            inputs[c] = PlayerInput { jump: true, ..IDLE };
+            inputs[r] = dir_input(if steer.contains(&k) { dir } else { 0 }, k >= delay);
+            self.w.step(inputs);
+        }
+        self.settle();
     }
 
     fn assert_no_deaths(&self) {
@@ -824,4 +850,316 @@ fn level_9_key_needs_two_players() {
     spots.extend([(292.0, 208.0), (300.0, 208.0), (388.0, 208.0), (396.0, 208.0)]);
     solo_never_gets_key("09-home-stretch.txt", (40.0, 272.0), &spots, 1);
     solo_never_gets_key("09-home-stretch.txt", (40.0, 272.0), &spots, -1);
+}
+
+// ---- Levels 10-14: the launch (the rider jumps off the carrier at the top of the carrier's jump).
+
+/// P2 stands against the cliff (left face at x = 304), P1 climbs on, and they
+/// launch with P1 pressing jump `delay` frames after P2. Then P1 walks to the key.
+fn level_10_launch(delay: u32) -> Bot {
+    let mut b = Bot::load("10-jump-at-the-top.txt");
+    b.settle();
+    b.walk_to(1, 304.0); // blocked by the cliff
+    b.climb_on(0, 1, 1);
+    b.launch(1, 0, 1, delay, 0..90);
+    b.walk_to(0, 440.0); // the key, if P1 is up there
+    b
+}
+
+#[test]
+fn level_10_can_be_finished() {
+    let mut b = level_10_launch(17);
+    assert_eq!(b.w.key.holder, Some(0), "{}", b.where_());
+    b.walk_to(1, 24.0);
+    b.walk_to(0, 40.0); // off the cliff and into the door
+    b.assert_no_deaths();
+    assert!(b.w.door_open, "{}", b.where_());
+    b.step_both(IDLE, IDLE);
+    assert!(b.w.complete, "{}", b.where_());
+}
+
+#[test]
+fn level_10_key_needs_a_launch_at_the_top() {
+    let got = |d: u32| level_10_launch(d).w.key.holder == Some(0);
+    let early: Vec<u32> = (0..=12).filter(|&d| got(d)).collect();
+    assert!(early.is_empty(), "jumping too early still worked at delays {early:?}");
+    let wins: Vec<u32> = (13..=30).filter(|&d| got(d)).collect();
+    assert!(wins.len() >= 8, "the timing window is too small: {wins:?}");
+}
+
+#[test]
+fn level_10_key_needs_two_players() {
+    let spots: Vec<_> = (0..60).map(|k| (20.0 + k as f32 * 5.0, 272.0)).collect();
+    solo_never_gets_key("10-jump-at-the-top.txt", (40.0, 272.0), &spots, 1);
+}
+
+/// P1 stands against the left ledge (right face at x = 96), P2 climbs on and
+/// is launched; P2 presses jump `delay` frames after P1.
+fn level_11_first_launch(delay: u32) -> Bot {
+    let mut b = Bot::load("11-lift-off.txt");
+    b.settle();
+    b.walk_to(0, 0.0); // blocked by the ledge
+    b.climb_on(1, 0, -1);
+    b.launch(0, 1, -1, delay, 0..90);
+    b
+}
+
+#[test]
+fn level_11_can_be_finished() {
+    let mut b = level_11_first_launch(17);
+    b.assert_stands_on(1, 192.0);
+    b.walk_to(1, 56.0); // onto the plate: the gate opens
+    assert!(b.w.gates_open, "{}", b.where_());
+    b.walk_to(0, 344.0); // through the gate onto the right plate
+    assert!(b.w.plates_pressed[1], "{}", b.where_());
+    b.walk_to(1, 300.0); // down from the ledge and through the gate
+    // P1 against the right cliff (left face at x = 384), P2 climbs on, launch.
+    b.walk_to(0, 400.0);
+    b.climb_on(1, 0, 1);
+    b.launch(0, 1, 1, 17, 0..90);
+    b.assert_stands_on(1, 192.0);
+    b.walk_to(1, 456.0);
+    assert_eq!(b.w.key.holder, Some(1), "{}", b.where_());
+    b.walk_to(0, 280.0);
+    b.walk_to(1, 296.0);
+    b.assert_no_deaths();
+    assert!(b.w.door_open, "{}", b.where_());
+    b.step_both(IDLE, IDLE);
+    assert!(b.w.complete, "{}", b.where_());
+}
+
+#[test]
+fn level_11_plate_needs_a_launch_at_the_top() {
+    let up = |d: u32| level_11_first_launch(d).w.players[1].body.bottom() == 192.0;
+    let early: Vec<u32> = (0..=12).filter(|&d| up(d)).collect();
+    assert!(early.is_empty(), "jumping too early still worked at delays {early:?}");
+    assert!((13..=30).filter(|&d| up(d)).count() >= 8);
+}
+
+#[test]
+fn level_11_one_player_cannot_pass_the_gate() {
+    // The whole floor left of the gate (x = 240), P2 parked by the ledge.
+    let spots: Vec<_> = (0..42).map(|k| (114.0 + k as f32 * 3.0, 272.0)).collect();
+    solo_never_passes("11-lift-off.txt", (102.0, 272.0), &spots, 240.0 - 12.0);
+}
+
+/// From the start floor across the first spikes (x 144-176) onto the island.
+/// Take-offs keep a few pixels back: the feet stay low for the first frames.
+fn level_12_to_island(b: &mut Bot, i: usize) {
+    b.walk_to(i, 134.0);
+    b.hop(i, 1, 45);
+    b.assert_stands_on(i, 272.0);
+}
+
+/// From the island back across the first spikes to the start floor.
+fn level_12_off_island(b: &mut Bot, i: usize) {
+    b.walk_to(i, 188.0);
+    b.hop(i, -1, 45);
+    b.assert_stands_on(i, 272.0);
+}
+
+#[test]
+fn level_12_can_be_finished() {
+    let mut b = Bot::load("12-needle.txt");
+    b.settle();
+    // P2 hops to the island, then to the one safe tile against the needle.
+    level_12_to_island(&mut b, 1);
+    b.walk_to(1, 196.0);
+    b.hop(1, 1, 45);
+    b.assert_stands_on(1, 272.0);
+    assert_eq!(b.w.players[1].body.x, 244.0, "{}", b.where_());
+    // P1 follows and jumps from the island straight onto P2's head.
+    level_12_to_island(&mut b, 0);
+    b.walk_to(0, 196.0);
+    b.hop(0, 1, 45);
+    assert!(b.stacked(0, 1), "{}", b.where_());
+    b.assert_no_deaths();
+    // Launch, and let go of right in time to stay on the one-tile top.
+    b.first_working((10..60).map(|steer| move |t: &mut Bot| { t.launch(1, 0, 1, 17, 0..steer); true }), |t| {
+        t.w.players[0].body.bottom() == 192.0 && t.w.deaths == [0, 0]
+    });
+    b.walk_to(0, 264.0); // the key, on the middle of the top
+    assert_eq!(b.w.key.holder, Some(0), "{}", b.where_());
+    // Back down: P1 onto P2's head, from there to the island, then home.
+    b.walk_to(0, 248.0); // just off the needle's left edge, over P2
+    assert!(b.stacked(0, 1), "{}", b.where_());
+    b.hop(0, -1, 45);
+    b.assert_stands_on(0, 272.0);
+    level_12_off_island(&mut b, 0);
+    b.hop(1, -1, 45);
+    b.assert_stands_on(1, 272.0);
+    level_12_off_island(&mut b, 1);
+    b.walk_to(0, 24.0);
+    b.walk_to(1, 40.0);
+    b.assert_no_deaths();
+    assert!(b.w.door_open, "{}", b.where_());
+    b.step_both(IDLE, IDLE);
+    assert!(b.w.complete, "{}", b.where_());
+}
+
+#[test]
+fn level_12_key_needs_two_players() {
+    let mut spots: Vec<_> = (0..20).map(|k| (40.0 + k as f32 * 5.0, 272.0)).collect();
+    spots.extend((0..6).map(|k| (184.0 + k as f32 * 3.0, 272.0)));
+    spots.push((250.0, 272.0));
+    solo_never_gets_key("12-needle.txt", (24.0, 272.0), &spots, 1);
+}
+
+/// P2 under the hatch (x 128-160) with P1 on its head.
+fn level_13_stacked_under_hatch() -> Bot {
+    let mut b = Bot::load("13-clockwork-hatch.txt");
+    b.settle();
+    b.walk_to(1, 144.0);
+    b.climb_on(0, 1, 1);
+    let x = b.w.players[0].body.x;
+    assert!((128.0..=148.0).contains(&x), "P1 not under the hatch: {}", b.where_());
+    b
+}
+
+/// Launches as soon as the clock opens the hatch; P1 steers right once it is
+/// through. True if P1 ends up on top of the slab.
+fn level_13_launch_through_hatch(b: &mut Bot) -> bool {
+    assert!(b.wait_until(900, |t| !t.w.gates_open));
+    assert!(b.wait_until(900, |t| t.w.gates_open));
+    b.first_working((18..40).map(|s| move |t: &mut Bot| { t.launch(1, 0, 1, 17, s..90); true }), |t| {
+        t.w.players[0].body.bottom() == 192.0 && t.w.deaths == [0, 0]
+    });
+    true
+}
+
+#[test]
+fn level_13_can_be_finished() {
+    let mut b = level_13_stacked_under_hatch();
+    level_13_launch_through_hatch(&mut b);
+    // Up the key shelf (x 208-288, top 160) for the key.
+    b.walk_to(0, 186.0);
+    b.hop(0, 1, 20);
+    b.assert_stands_on(0, 160.0);
+    b.walk_to(0, 248.0);
+    assert_eq!(b.w.key.holder, Some(0), "{}", b.where_());
+    // Past the mushroom (or onto it) and down the hole into the door room.
+    b.first_working((0..400).step_by(10).map(|wait| move |t: &mut Bot| {
+        t.walk_to(0, 330.0);
+        for _ in 0..wait { t.w.step([IDLE, IDLE]); }
+        t.hop(0, 1, 30);
+        t.walk_to(0, 432.0);
+        true
+    }), |t| t.w.deaths == [0, 0] && t.w.players[0].body.bottom() == 272.0 && t.cx(0) > 400.0);
+    // P2 waits at the floor gate for the clock, then walks through.
+    b.walk_to(1, 330.0);
+    assert!(b.wait_until(900, |t| t.w.gates_open));
+    b.walk_to(0, 488.0);
+    b.walk_to(1, 472.0);
+    b.assert_no_deaths();
+    assert!(b.w.door_open, "{}", b.where_());
+    b.step_both(IDLE, IDLE);
+    assert!(b.w.complete, "{}", b.where_());
+}
+
+#[test]
+fn level_13_closed_hatch_stops_the_launch() {
+    let mut b = level_13_stacked_under_hatch();
+    // Right after the hatch closes, launch: it stays shut until the rider falls back.
+    assert!(b.wait_until(900, |t| t.w.gates_open));
+    assert!(b.wait_until(900, |t| !t.w.gates_open));
+    for delay in 0..30 {
+        let mut t = b.clone();
+        t.launch(1, 0, 1, delay, 25..90);
+        assert!(t.w.players[0].body.bottom() > 200.0, "got through a shut hatch (delay {delay}): {}", t.where_());
+    }
+}
+
+#[test]
+fn level_13_key_needs_two_players() {
+    let mut spots: Vec<_> = (0..40).map(|k| (24.0 + k as f32 * 7.0, 272.0)).collect();
+    spots.extend((0..12).map(|k| (350.0 + k as f32 * 12.0, 272.0)));
+    solo_never_gets_key("13-clockwork-hatch.txt", (40.0, 272.0), &spots, 1);
+}
+
+fn level_14_mushroom_alive(b: &Bot, near_x: f32) -> bool {
+    b.w.mushrooms.iter().any(|m| m.alive() && (m.body.center_x() - near_x).abs() < 120.0 && m.body.y > 200.0)
+}
+
+/// P2 stomps the ground mushroom, P2 stands against the tower (face x = 160),
+/// P1 climbs on and is launched up.
+fn level_14_first_launch() -> Bot {
+    let mut b = Bot::load("14-home-tower.txt");
+    b.settle();
+    b.first_working((0..200).step_by(4).map(|wait| move |t: &mut Bot| {
+        for _ in 0..wait { t.w.step([IDLE, IDLE]); }
+        t.hop(1, 1, 30);
+        true
+    }), |t| t.w.deaths == [0, 0] && !level_14_mushroom_alive(t, 80.0));
+    b.walk_to(1, 160.0); // blocked by the tower
+    b.walk_to(0, 100.0);
+    b.climb_on(0, 1, 1);
+    b.launch(1, 0, 1, 17, 0..90);
+    b.assert_no_deaths();
+    b
+}
+
+/// Climbs player `i` out of the stair shaft onto the tower floor (top 192):
+/// shaft floor (272) -> lower step (240) -> upper step (208) -> tower floor.
+fn level_14_climb_shaft(b: &mut Bot, i: usize) {
+    for _ in 0..4 {
+        match b.w.players[i].body.bottom() {
+            272.0 => b.hop(i, 1, 15),
+            240.0 => b.hop(i, -1, 25),
+            208.0 => b.hop(i, 1, 25),
+            _ => break,
+        }
+    }
+    b.assert_stands_on(i, 192.0);
+}
+
+#[test]
+fn level_14_can_be_finished() {
+    let mut b = level_14_first_launch();
+    // P1 is up: on the tower's edge, or down in the stair shaft.
+    assert!(b.w.players[0].body.bottom() < 272.0 || b.cx(0) > 176.0, "P1 not up: {}", b.where_());
+    if b.w.players[0].body.bottom() == 192.0 && b.cx(0) < 176.0 {
+        b.walk_to(0, 184.0); // off the edge column into the shaft
+    }
+    level_14_climb_shaft(&mut b, 0);
+    b.walk_to(0, 232.0); // the plate: the shaft gate opens
+    assert!(b.w.gates_open, "{}", b.where_());
+    // P2 walks through the gate into the shaft.
+    b.walk_to(1, 200.0);
+    b.assert_stands_on(1, 272.0);
+    // P1 goes ahead to the roof wall (face at x = 320) to carry.
+    b.walk_to(0, 330.0);
+    level_14_climb_shaft(&mut b, 1);
+    b.climb_on(1, 0, 1);
+    // Launch onto the roof when its mushroom is out of the way.
+    b.first_working((0..400).step_by(10).map(|wait| move |t: &mut Bot| {
+        for _ in 0..wait { t.w.step([IDLE, IDLE]); }
+        t.launch(0, 1, 1, 17, 0..30);
+        true
+    }), |t| t.w.deaths == [0, 0] && t.w.players[1].body.bottom() == 112.0);
+    // Over the spikes, past (or onto) the mushroom, to the key.
+    b.first_working((0..400).step_by(10).map(|wait| move |t: &mut Bot| {
+        for _ in 0..wait { t.w.step([IDLE, IDLE]); }
+        t.walk_to(1, 350.0); // a few pixels back from the spikes (x 368-400)
+        t.hop(1, 1, 45);
+        t.walk_to(1, 488.0);
+        true
+    }), |t| t.w.deaths == [0, 0] && t.w.key.holder == Some(1));
+    // Down to the door on the tower floor.
+    b.walk_to(0, 262.0);
+    b.first_working((0..400).step_by(10).map(|wait| move |t: &mut Bot| {
+        for _ in 0..wait { t.w.step([IDLE, IDLE]); }
+        t.walk_to(1, 410.0); // back over the roof spikes
+        t.hop(1, -1, 45);
+        t.walk_to(1, 280.0); // off the roof and into the door
+        true
+    }), |t| t.w.deaths == [0, 0] && t.w.door_open);
+    b.step_both(IDLE, IDLE);
+    assert!(b.w.complete, "{}", b.where_());
+}
+
+#[test]
+fn level_14_key_needs_two_players() {
+    // Anywhere on the ground in front of the tower (the mushroom may get in the way).
+    let spots: Vec<_> = (0..24).map(|k| (24.0 + k as f32 * 5.0, 272.0)).collect();
+    solo_never_gets_key("14-home-tower.txt", (40.0, 272.0), &spots, 1);
 }

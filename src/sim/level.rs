@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! name: First Steps        <- optional first line
+//! hint: Stand on my head!  <- optional, after the name; shown in the game
 //! ################
 //! #K.....f...DD..#         # wall   K key   D door (draw a block, e.g. 2x2)
 //! #1.2..^^..m.DD.#         ^ spike  m mushroom  f fruit
@@ -33,6 +34,8 @@ impl Tile {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Level {
     pub name: String,
+    /// One line of advice shown in the game; empty if the level has none.
+    pub hint: String,
     pub width: usize,
     pub height: usize,
     pub tiles: Vec<Tile>,
@@ -95,6 +98,13 @@ pub fn parse_level(text: &str) -> Result<Level, LevelError> {
     if let Some((_, first)) = lines.first() {
         if let Some(rest) = first.strip_prefix("name:") {
             name = rest.trim().to_string();
+            lines.remove(0);
+        }
+    }
+    let mut hint = String::new();
+    if let Some((_, first)) = lines.first() {
+        if let Some(rest) = first.strip_prefix("hint:") {
+            hint = rest.trim().to_string();
             lines.remove(0);
         }
     }
@@ -170,6 +180,7 @@ pub fn parse_level(text: &str) -> Result<Level, LevelError> {
 
     Ok(Level {
         name,
+        hint,
         width,
         height,
         tiles,

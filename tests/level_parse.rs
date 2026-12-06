@@ -94,6 +94,28 @@ fn error_line_numbers_count_the_name_line() {
     assert_eq!((e.line, e.col), (3, 3));
 }
 
+#[test]
+fn hint_line_after_name_is_read() {
+    let text = MAP.replacen("name: Test\n", "name: Test\nhint:  Jump at the top! \n", 1);
+    let l = parse_level(&text).unwrap();
+    assert_eq!(l.name, "Test");
+    assert_eq!(l.hint, "Jump at the top!");
+    assert_eq!((l.width, l.height), (7, 5));
+    assert_eq!(l.key, (1, 1));
+}
+
+#[test]
+fn hint_line_is_optional_and_defaults_to_empty() {
+    assert_eq!(parse_level(MAP).unwrap().hint, "");
+    assert_eq!(parse_level(NO_NAME).unwrap().hint, "");
+}
+
+#[test]
+fn error_line_numbers_count_the_hint_line() {
+    let e = parse_level("name: X\nhint: Y\n#1#\n#2X\n#KD").unwrap_err();
+    assert_eq!((e.line, e.col), (4, 3));
+}
+
 fn err(text: &str) -> String {
     parse_level(text).unwrap_err().to_string()
 }
