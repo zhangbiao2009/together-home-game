@@ -5,3 +5,6 @@
 04-hold-the-gate.txt
 05-clockwork.txt
 06-trapdoor.txt
+07-window.txt
+08-mushroom-bridge.txt
+09-home-stretch.txt
